@@ -1,0 +1,64 @@
+PUBLISH RULE -- public GitHub package (Anthony, 2026-12-18)
+===========================================================
+CC BY only for buildings/cars. The Hong Kong block below
+(Sketchfab Free Standard) is EXCLUDED from the public GitHub
+package: hongkong.glb and hongkong-lod.glb are not published,
+and no base64 copy of them exists in assets/models-data.js.
+The runtime treats the block as optional; when absent, the NW
+lot is filled with CC BY "Buildings Pack 1" buildings instead
+(window.__SKY_CITY_PROPS__.hongkong = 'absent-ccby-fallback').
+The CC BY buildings (G) and cars (Comrade1280) ARE included
+in the GitHub package with this credit file. The Hong Kong
+credit below is retained for the live Space / local use where
+the model is present.
+
+City buildings + cars -- credits and licences
+==============================================
+
+"Full Gameready City Buildings IV - HongKong" by abhayexe
+Licensed under the Sketchfab Free Standard licence. Credit is
+required wherever this model is used or redistributed:
+"Full Gameready City Buildings IV - HongKong" by abhayexe
+(Sketchfab).
+
+Used in Sky Atmos Engine (City scene, NW inner lot) as
+assets/city/buildings/hongkong.glb (+ hongkong-lod.glb).
+Changes made: cropped to the main building cluster, road/
+sidewalk/curb geometry removed (the City grid provides its
+own), merged by material, decimated (368k -> 85k tris, LOD
+39k), textures resized/recompressed, re-origined to ground
+centre and scaled to the lot. Attribution must be retained
+wherever this model is used or redistributed.
+
+"Buildings Pack 1" by G
+Licensed under CC BY 4.0
+(http://creativecommons.org/licenses/by/4.0/).
+Credit: "Buildings Pack 1" by G, licensed under CC BY 4.0.
+
+Used in Sky Atmos Engine (City scene) as split, re-origined,
+decimated-LOD GLBs under assets/city/buildings/ (bldg-brick,
+bldg-towerblock, bldg-towerblock-b, bldg-shop,
+bldg-warehouse, bldg-oldhouse, bldg-derelict-shop, each with
+a -lod variant). Changes made: FBX converted to GLB, facade
+relief given a building shell/roof, textures resized/
+recompressed (the missing 3.png facade substituted with the
+pack's derelict-brick photo, watermark strip cropped),
+scaled/stacked per city lot. Attribution must be retained
+wherever these models are used or redistributed.
+
+"Generic Passenger Car Pack" by Comrade1280
+Licensed under CC BY 4.0
+(http://creativecommons.org/licenses/by/4.0/).
+Credit: "Generic Passenger Car Pack" by Comrade1280,
+licensed under CC BY 4.0.
+
+Used in Sky Atmos Engine (City scene) as split, re-origined,
+decimated GLBs under assets/city/cars/ (compact, coupe,
+hatchback, minivan, offroad, pickup, sedan, sport, suv,
+wagon, each with a -lod variant). Changes made: FBX
+converted to GLB, body+wheels merged per car, front aligned
+to +Z, textures resized/recompressed (colour variants
+substituted with the variants shipped in the pack where the
+FBX referenced unshipped colours), placed parked/driving in
+the City grid. Attribution must be retained wherever these
+models are used or redistributed.

@@ -1,0 +1,16 @@
+"American Road" by jimbogies
+https://sketchfab.com/3d-models/american-road-179a1e6a0a154031a60f300fc73d9dd8
+
+Licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
+Attribution: "American Road" by jimbogies (Sketchfab), CC BY 4.0.
+
+Used in Sky Atmos Engine (City scene): plain-lane crop of the
+RoadLines colour/normal/metallic-roughness maps (painted lines
+excluded), made seamless at 1536px, as the road asphalt PBR
+(assets/city/american-asphalt_*.jpg), and the Sidewalk01
+colour/normal/metallic-roughness maps as the sidewalk-top PBR
+(assets/city/american-sidewalk_*.jpg; curbs/ramps keep
+ambientCG Concrete048). Changes: cropping, seamless tiling,
+resizing/recompression, roughness extracted from the
+metallic-roughness green channel, bump derived from colour
+luminance.

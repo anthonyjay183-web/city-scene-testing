@@ -1,0 +1,11 @@
+Concrete048 PBR material (sidewalks, curbs, curb ramps)
+Source: ambientCG — https://ambientcg.com/a/Concrete048
+Downloaded: Concrete048_2K-JPG.zip from
+  https://ambientcg.com/get?file=Concrete048_2K-JPG.zip
+License: CC0 1.0 Universal (public domain dedication).
+  ambientCG assets are released under CC0; no attribution required.
+Maps used: Color, NormalGL, Displacement (2048px, recompressed
+  JPEG q85-90 for the web build), Roughness (downscaled to
+  1024px). AmbientOcclusion and Metalness from the zip are unused.
+Road012A was evaluated for the same slot and rejected: it is a
+  dark asphalt/pavement material, too dark for sidewalk slabs.

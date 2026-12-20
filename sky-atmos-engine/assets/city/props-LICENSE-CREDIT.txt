@@ -1,0 +1,87 @@
+"City Props Collection Volume 1" by TampaJoey
+https://sketchfab.com/3d-models/city-props-collection-volume-1-32b8b82bb1e9489c993799c91967a916
+
+Licensed under the Sketchfab Free Standard licence. Credit is
+required wherever these models are used or redistributed:
+"City Props Collection Volume 1" by TampaJoey (Sketchfab).
+
+NoAI: the model carries a NoAI tag -- do not use it for AI
+training.
+
+Used in Sky Atmos Engine (City scene) as split, re-origined and
+texture-optimized GLBs under assets/city/props/: USPS post box,
+bus stop shelter, park bench, concrete bench, parking meter,
+in-street crossing sign, dumpster and padmount utility box. Attribution
+must be retained wherever these models are used or redistributed.
+
+"Street Objects Pack 2 [Revamped]" by Paul Cheeseburger
+https://sketchfab.com/3d-models/street-objects-pack-2-revamped-74affd91b7a547b7918f3a0724919eac
+Licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
+Used in Sky Atmos Engine (City scene) as split, re-origined,
+texture-optimized and decimated GLBs under assets/city/props/:
+standpipe hydrant, slatted litter bin, traffic cone, traffic
+barrel, concrete jersey barrier, red plastic barrier, crowd
+barrier, trash bags, cardboard boxes and bollard.
+
+"Road Signs Pack [Revamped]" by Paul Cheeseburger
+https://sketchfab.com/3d-models/road-signs-pack-revamped-8cf2ce06fc484b0bb73d5549330fd4a1
+Licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
+Used in Sky Atmos Engine (City scene) as split, re-origined and
+texture-optimized GLBs under assets/city/props/: STOP, speed
+limit, no-parking/tow-away, pedestrian-crossing and
+signal-ahead signs on perforated posts. Change made: the speed
+limit digits were repainted from 55 to 25 and 20 for city
+streets.
+
+"Street Light Pack" by Zuhaib Khoso
+https://sketchfab.com/3d-models/street-light-pack-b158f2a350d0421a9bacfad9fe01bdc8
+Licensed under the Sketchfab Free Standard licence. Credit is
+required wherever these models are used or redistributed:
+"Street Light Pack" by Zuhaib Khoso (Sketchfab).
+Used in Sky Atmos Engine (City scene) as split, re-origined,
+texture-optimized and decimated GLBs under assets/city/props/:
+single-arm and double-arm cobra streetlights.
+
+"Utility Pole (PBR)" by SLASH / RENDAR
+https://sketchfab.com/3d-models/utility-pole-pbr-92f4d3b0ef38472d8c1c62a28fe15135
+Licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
+Used in Sky Atmos Engine (City scene) as a re-origined,
+rescaled (centimetres to metres), texture-optimized and
+decimated GLB under assets/city/props/utility-pole.glb.
+
+"McCain LED Pedestrian Signals Pack" by Signalrenders
+https://sketchfab.com/3d-models/mccain-led-pedestrian-signals-pack-8c245f9477594831908c570c4f9a1385
+Licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
+Used in Sky Atmos Engine (City scene) as split, re-origined,
+texture-optimized and decimated GLBs under assets/city/props/:
+pedestrian signal housing with off face, plus walk, hand and
+countdown overlays toggled by the signal cycle.
+
+"Intertek Traffic Signals Pack" by Signalrenders
+https://sketchfab.com/3d-models/intertek-traffic-signals-pack-c1292291aa974848abb1fac814887ecd
+Licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
+Used in Sky Atmos Engine (City scene) as split, re-origined,
+texture-optimized and decimated GLBs under assets/city/props/:
+one coloured-lens 12-inch traffic signal head type with
+yellow-border backplate, plus red/amber/green lit-lens
+overlays toggled by the signal cycle.
+
+"Lowpoly Realistic Manhole Vent Set" by abhayexe
+Licensed under the Sketchfab Free Standard licence. Credit is
+required wherever these models are used or redistributed:
+"Lowpoly Realistic Manhole Vent Set" by abhayexe (Sketchfab).
+Used in Sky Atmos Engine (City scene) as split, re-origined,
+texture-optimized and decimated GLBs under assets/city/props/:
+drain grate, two round manhole covers, square vent and round
+vent, replacing the flat procedural manhole/drain/cover images.
+
+"Parking Blocks - 3 Variants" by JJ Chalupnik
+https://sketchfab.com/3d-models/parking-blocks-3-variants-1776a0fe6e7d42189f3d30c4a318710d
+Licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
+Used in Sky Atmos Engine (City scene) as split (one GLB per
+variant: plain concrete, concrete with rebar stubs, worn yellow
+paint), re-origined, rescaled (centimetres to metres),
+texture-optimized and decimated GLBs under
+assets/city/props/parking-block-a.glb, parking-block-b.glb and
+parking-block-c.glb, placed as wheel stops at parking stall
+heads on the main avenue and main street.
