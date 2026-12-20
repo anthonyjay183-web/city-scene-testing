@@ -25,7 +25,7 @@ app.use(
 app.use((req, res) => {
   if (
     req.path.startsWith('/assets/') ||
-    /\.(js|mjs|css|glb|gltf|jpg|jpeg|png|webp|svg|ico|woff2?|wasm|json|map)$/i.test(req.path)
+    /\.(js|mjs|css|glb|gltf|jpg|jpeg|png|webp|svg|ico|woff2?|wasm|json|map|html)$/i.test(req.path)
   ) {
     res.status(404).send('Not found');
     return;
