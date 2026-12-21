@@ -1245,10 +1245,10 @@
       }
       if (isNear && !isLeaves && !isBranches) {
         obj.castShadow = true;
-        obj.receiveShadow = true;
+        obj.receiveShadow = false;
       } else {
         obj.castShadow = false;
-        obj.receiveShadow = !isLeaves && isNear;
+        obj.receiveShadow = false;
         obj.userData.__shadowLocked = true;
       }
       if (!isNear || isLeaves) {
@@ -1650,7 +1650,7 @@
         sharedMats: sharedMats,
         mergedCastShadow: false,
         castShadow: false,
-        receiveShadow: true,
+        receiveShadow: false,
         layer: 3,
       });
       stats.shadowCulled += benchAnchors.length;
@@ -1662,7 +1662,7 @@
         sharedMats: sharedMats,
         mergedCastShadow: false,
         castShadow: false,
-        receiveShadow: true,
+        receiveShadow: false,
         layer: 3,
       });
       stats.shadowCulled += binAnchors.length;
@@ -1674,7 +1674,7 @@
         sharedMats: sharedMats,
         mergedCastShadow: false,
         castShadow: false,
-        receiveShadow: true,
+        receiveShadow: false,
         layer: 3,
       });
       stats.shadowCulled += bollardAnchors.length;
@@ -1781,7 +1781,7 @@
         obj.userData.__shadowLocked = true;
         obj.getWorldPosition(wallWp);
         var wDist = distXZ(wallWp.x, wallWp.z, 0, 7.5);
-        if (wDist > 80) {
+        if (wDist > 60) {
           obj.receiveShadow = false;
         }
         if (wDist > 95) {

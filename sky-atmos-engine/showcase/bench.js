@@ -534,7 +534,7 @@
         var wantSoft = flags.softShadows ? false : origSoftShadows;
         if (g.shadowsSoft !== wantSoft) {
           g.shadowsSoft = wantSoft;
-          g.sun.shadow.radius = wantSoft ? 4 : 1;
+          g.sun.shadow.radius = wantSoft ? (g.isIntegratedGpu ? 2 : 4) : 1;
           g.sun.shadow.blurSamples = wantSoft ? 12 : 4;
           g.renderer.shadowMap.needsUpdate = true;
         }
@@ -573,7 +573,7 @@
         g.sun.castShadow = origSunCastShadow;
         if (g.sun.shadow) {
           g.shadowsSoft = origSoftShadows;
-          g.sun.shadow.radius = origSoftShadows ? 4 : 1;
+          g.sun.shadow.radius = origSoftShadows ? (g.isIntegratedGpu ? 2 : 4) : 1;
           g.sun.shadow.blurSamples = origSoftShadows ? 12 : 4;
         }
       }
@@ -844,7 +844,7 @@
   var boundRow = document.createElement('div');
   boundRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:8px';
   var drawPresets = [650, 920, 1500];
-  var shadowPresets = [45, 52, 65, 95];
+  var shadowPresets = [35, 44, 65, 95];
   var drawBtns = {};
   var shadowBtns = {};
 
@@ -913,7 +913,7 @@
     });
     var g = graphics();
     var dd = g && typeof g.drawDist === 'number' ? g.drawDist : 920;
-    var sd = g && typeof g.shadowDist === 'number' ? g.shadowDist : (g && g.isIntegratedGpu ? 52 : 65);
+    var sd = g && typeof g.shadowDist === 'number' ? g.shadowDist : (g && g.isIntegratedGpu ? 44 : 65);
     drawPresets.forEach(function (d) {
       var b = drawBtns[d];
       if (!b) return;
@@ -981,8 +981,8 @@
           'passes: shadow ' + preset.shadowMapSize + 'px (' + (g.shadowsSoft ? 'soft' : 'hard') + igpuTag + '), ' +
           'refl ' + (g.reflector && g.reflector.visible ? Math.round(preset.reflectionScale * 100) + '%' : 'off') + ', ' +
           'GTAO ' + (g.gtao && g.gtao.enabled ? Math.round(preset.aoScale * 100) + '%' : 'off' + (g.isIntegratedGpu && !g.gtao ? ' (iGPU)' : '')) + ', ' +
-          'bloom ' + (g.bloom && g.bloom.enabled ? (g.isIntegratedGpu ? '25% res' : 'on') : 'off') + ', ' +
-          'grade ' + (g.grade && g.grade.enabled ? 'on' : 'off') + ', ' +
+          'bloom ' + (g.bloom && g.bloom.enabled ? (g.isIntegratedGpu ? 'fast 1/4' : 'on') : 'off') + ', ' +
+          'grade ' + (g.grade && g.grade.enabled ? (g.outputPass && !g.outputPass.enabled ? 'fused' : 'on') : 'off') + ', ' +
           'AA ' + (g.aa && g.aa.enabled ? (preset.smaa ? 'SMAA' : 'FXAA' + igpuTag) : 'off') + (hasMsaa ? ' +MSAA' : ' (no MSAA)')
         );
       }
@@ -1012,7 +1012,7 @@
       if (g) {
         lines.push(
           'bounds: draw ' + (g.drawDist || 920) + 'm (' + (g.distCulledCount || 0) + ' objs culled)' +
-          ' · shadow ' + (g.shadowDist || 52) + 'm / ' + (g.shadowBox || 76) + 'm box (' + (g.shadowDistCulledCount || 0) + ' far casters culled)'
+          ' · shadow ' + (g.shadowDist || 44) + 'm / ' + (g.shadowBox || 76) + 'm box (' + (g.shadowDistCulledCount || 0) + ' far casters culled)'
         );
       }
       if (timing.lastError) {
