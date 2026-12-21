@@ -289,10 +289,10 @@
             if (window.__SKY_CITY_WARMED__) return;
             window.__SKY_CITY_WARMED__ = true;
             var urls = [
-              'showcase/index.html?v=20261221e',
-              'showcase/perf-hooks.js?v=20261221e',
-              'showcase/optimize.js?v=20261221e',
-              'showcase/bench.js?v=20261221e',
+              'showcase/index.html?v=20261221h',
+              'showcase/perf-hooks.js?v=20261221h',
+              'showcase/optimize.js?v=20261221h',
+              'showcase/bench.js?v=20261221h',
               'showcase/assets/chevy_van.glb',
               'showcase/assets/swat_suv.glb',
               'showcase/assets/wooden_bench.glb',
@@ -3197,7 +3197,7 @@
           if (!byId[id] || id === active || blocked()) return false;
           // City = the realistic Chicago plaza showcase (showcase/index.html). It runs its own
           // renderer so its lighting matches the standalone build exactly; Meadow is unaffected.
-          if (id === 'city') { window.location.href = 'showcase/index.html?v=20261221e'; return true; }
+          if (id === 'city') { window.location.href = 'showcase/index.html?v=20261221h'; return true; }
           var control = window.__SKY_CAMERA_CONTROL__;
           if (control) savedViews[active] = control.getView();
           active = id;

@@ -236,7 +236,7 @@
       });
     }
 
-    // Also reflect the real skyline/street world on any explicit glass/window materials on buildings
+    // Also reflect the real skyline/street world on all building facades, glass, and metallic trim
     ['Skyline', 'Street Walls'].forEach(function (gName) {
       var grp = scene.getObjectByName(gName);
       if (!grp) return;
@@ -247,11 +247,23 @@
           var mat = mats[i];
           if (!mat || seenMats.has(mat.uuid) || mat.isMeshBasicMaterial) continue;
           var mName = mat.name || '';
-          if (!GLASS_MAT_RE.test(mName)) continue;
+          var isGlass = GLASS_MAT_RE.test(mName);
+          var isPackFacade = mName === 'material' || /pack_bldg|skyline|midrise/i.test(obj.name || '');
+          var isProcFacade = /^facade_/i.test(mName);
+          var isTrimMetal = (mat.metalness || 0) >= 0.5 && !/^__opt_/.test(mName);
+          if (!isGlass && !isPackFacade && !isProcFacade && !isTrimMetal) continue;
           seenMats.add(mat.uuid);
           mat.envMap = envTex;
-          mat.envMapIntensity = 0.65;
-          mat.roughness = Math.min(typeof mat.roughness === 'number' ? mat.roughness : 0.12, 0.12);
+          if (isGlass) {
+            mat.envMapIntensity = Math.max(mat.envMapIntensity || 0, 1.35);
+            mat.roughness = Math.min(typeof mat.roughness === 'number' ? mat.roughness : 0.12, 0.12);
+          } else if (isPackFacade) {
+            mat.envMapIntensity = Math.max(mat.envMapIntensity || 0, 1.65);
+          } else if (isProcFacade) {
+            mat.envMapIntensity = Math.max(mat.envMapIntensity || 0, /darkTower|glass/i.test(mName) ? 1.55 : 1.25);
+          } else if (isTrimMetal) {
+            mat.envMapIntensity = Math.max(mat.envMapIntensity || 0, 1.4);
+          }
           mat.needsUpdate = true;
           applied++;
         }
@@ -1415,11 +1427,6 @@
       lodUrl: '/assets/trees/island_tree_01_lod.glb',
     },
     {
-      id: 'tree_small_02',
-      url: '/assets/trees/tree_small_02.glb',
-      lodUrl: '/assets/trees/tree_small_02_lod.glb',
-    },
-    {
       id: 'island_tree_02',
       url: '/assets/trees/island_tree_02.glb',
       lodUrl: '/assets/trees/island_tree_02_lod.glb',
@@ -1482,15 +1489,27 @@
     capturedTreeSlots = slots;
   }
 
-  function applyAnisotropyToMat(mat, maxAniso) {
-    if (!mat || !(maxAniso > 1)) return;
+  function applyAnisotropyToMat(THREE, mat, maxAniso) {
+    if (!mat) return;
     var maps = [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap, mat.emissiveMap, mat.bumpMap];
     for (var i = 0; i < maps.length; i++) {
       var tex = maps[i];
-      if (tex && (!tex.anisotropy || tex.anisotropy < maxAniso)) {
+      if (!tex) continue;
+      var changed = false;
+      if (maxAniso > 1 && (!tex.anisotropy || tex.anisotropy < maxAniso)) {
         tex.anisotropy = maxAniso;
-        tex.needsUpdate = true;
+        changed = true;
       }
+      if (THREE && tex.minFilter !== THREE.LinearMipmapLinearFilter) {
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.generateMipmaps = true;
+        changed = true;
+      }
+      if (THREE && tex.magFilter !== THREE.LinearFilter) {
+        tex.magFilter = THREE.LinearFilter;
+        changed = true;
+      }
+      if (changed) tex.needsUpdate = true;
     }
   }
 
@@ -1511,7 +1530,7 @@
         if (typeof mat.roughness === 'number') {
           mat.roughness = Math.max(mat.roughness, isLeaves ? 0.82 : 0.90);
         }
-        applyAnisotropyToMat(mat, maxAniso);
+        applyAnisotropyToMat(THREE, mat, maxAniso);
         mat.needsUpdate = true;
       }
       if (isNear && !isLeaves && !isBranches) {
@@ -1550,7 +1569,7 @@
 
       var box = new THREE.Box3();
       var size = new THREE.Vector3();
-      var farByType = [[], [], []];
+      var farByType = MEADOW_TREE_TYPES.map(function () { return []; });
       var replaced = 0;
 
       var gpuMaxAniso = 16;
@@ -1630,7 +1649,7 @@
             matsArr[j].depthWrite = true;
             matsArr[j].envMapIntensity = 0.55;
             if (typeof matsArr[j].roughness === 'number') matsArr[j].roughness = Math.max(matsArr[j].roughness, 0.85);
-            applyAnisotropyToMat(matsArr[j], gpuMaxAniso);
+            applyAnisotropyToMat(THREE, matsArr[j], gpuMaxAniso);
             matsArr[j].needsUpdate = true;
           }
 
@@ -1853,10 +1872,22 @@
       var maps = [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap, mat.emissiveMap, mat.bumpMap];
       for (var mi = 0; mi < maps.length; mi++) {
         var tex = maps[mi];
-        if (tex && typeof tex.anisotropy === 'number' && tex.anisotropy < opts.maxAniso) {
+        if (!tex) continue;
+        var texDirty = false;
+        if (typeof tex.anisotropy === 'number' && tex.anisotropy < opts.maxAniso) {
           tex.anisotropy = opts.maxAniso;
-          tex.needsUpdate = true;
+          texDirty = true;
         }
+        if (THREE && tex.minFilter !== THREE.LinearMipmapLinearFilter) {
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.generateMipmaps = true;
+          texDirty = true;
+        }
+        if (THREE && tex.magFilter !== THREE.LinearFilter) {
+          tex.magFilter = THREE.LinearFilter;
+          texDirty = true;
+        }
+        if (texDirty) tex.needsUpdate = true;
       }
     }
     if (dirty) mat.needsUpdate = true;
@@ -1994,7 +2025,7 @@
             var mat = mats[mi];
             if (!mat || tunedMats.has(mat.uuid)) continue;
             tunedMats.add(mat.uuid);
-            optimizeSimpleMaterial(THREE, mat, { maxAniso: isNearSkyline ? 16 : 8 });
+            optimizeSimpleMaterial(THREE, mat, { maxAniso: 16 });
           }
           if (obj.castShadow) stats.shadowCulled++;
           obj.castShadow = false;
@@ -2024,7 +2055,7 @@
           var mat = mats[mi];
           if (!mat || tunedMats.has(mat.uuid)) continue;
           tunedMats.add(mat.uuid);
-          optimizeSimpleMaterial(THREE, mat, { maxAniso: 12 });
+          optimizeSimpleMaterial(THREE, mat, { maxAniso: 16 });
         }
         if (obj.castShadow) stats.shadowCulled++;
         obj.castShadow = false;

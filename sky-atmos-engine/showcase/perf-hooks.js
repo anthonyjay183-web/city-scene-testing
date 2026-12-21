@@ -290,7 +290,7 @@
           g.grade.uniforms.uExposure.value = g.renderer.toneMappingExposure || 0.74;
         }
         if (g.grade.uniforms.uSharpen) {
-          g.grade.uniforms.uSharpen.value = Math.max(g.grade.uniforms.uSharpen.value || 0, 0.3);
+          g.grade.uniforms.uSharpen.value = 0;
         }
       }
       if (g.bloom && !g.bloom.__skyQuarterWrapped && typeof g.bloom.setSize === 'function') {
