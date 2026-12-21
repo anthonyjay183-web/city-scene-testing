@@ -280,9 +280,47 @@
         };
         window.__skyReady = function () {
           ready = true;
-          if (!boot) return;
-          boot.classList.add('sky-boot-done');
-          setTimeout(function () { boot.remove(); }, 600);
+          if (boot) {
+            boot.classList.add('sky-boot-done');
+            setTimeout(function () { boot.remove(); }, 600);
+          }
+          // Quietly warm the browser cache with City showcase assets while idle on Meadow
+          var warmCity = function () {
+            if (window.__SKY_CITY_WARMED__) return;
+            window.__SKY_CITY_WARMED__ = true;
+            var urls = [
+              'showcase/index.html?v=20261221d',
+              'showcase/perf-hooks.js?v=20261221d',
+              'showcase/optimize.js?v=20261221d',
+              'showcase/bench.js?v=20261221d',
+              'showcase/assets/chevy_van.glb',
+              'showcase/assets/swat_suv.glb',
+              'showcase/assets/wooden_bench.glb',
+              'showcase/assets/garbage_bin.glb',
+              'showcase/assets/caltrans_streetlight.glb',
+              'showcase/assets/brown_floor_tiles_rough.webp',
+              'showcase/assets/brown_floor_tiles_norm.webp',
+              'showcase/assets/brown_floor_tiles_diff.jpg',
+              'showcase/assets/ford_focus_sedan.glb',
+              'showcase/assets/american_pickup.glb',
+              'showcase/assets/city_buildings_pack.glb',
+            ];
+            var idx = 0;
+            function next() {
+              if (idx >= urls.length) return;
+              var u = urls[idx++];
+              fetch(u, { credentials: 'same-origin', priority: 'low' })
+                .then(function (r) { return r.arrayBuffer(); })
+                .catch(function () {})
+                .then(function () { setTimeout(next, 60); });
+            }
+            next();
+          };
+          if (typeof requestIdleCallback === 'function') {
+            requestIdleCallback(function () { setTimeout(warmCity, 800); }, { timeout: 3000 });
+          } else {
+            setTimeout(warmCity, 1200);
+          }
         };
         window.__skyShowError = function (message) {
           failed = true;
@@ -3159,7 +3197,7 @@
           if (!byId[id] || id === active || blocked()) return false;
           // City = the realistic Chicago plaza showcase (showcase/index.html). It runs its own
           // renderer so its lighting matches the standalone build exactly; Meadow is unaffected.
-          if (id === 'city') { window.location.href = 'showcase/index.html?v=20261221b'; return true; }
+          if (id === 'city') { window.location.href = 'showcase/index.html?v=20261221d'; return true; }
           var control = window.__SKY_CAMERA_CONTROL__;
           if (control) savedViews[active] = control.getView();
           active = id;

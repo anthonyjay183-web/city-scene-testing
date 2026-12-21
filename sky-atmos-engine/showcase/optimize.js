@@ -1427,6 +1427,30 @@
   ];
   var capturedTreeSlots = null;
 
+  var _meadowTreesPromise = null;
+
+  function prefetchMeadowTrees(api) {
+    if (_meadowTreesPromise) return _meadowTreesPromise;
+    if (!api || typeof api.loadExternalGlb !== 'function') return null;
+    var urls = [];
+    MEADOW_TREE_TYPES.forEach(function (t) {
+      urls.push(t.url, t.lodUrl);
+    });
+    _meadowTreesPromise = Promise.all(
+      urls.map(function (u) {
+        return api.loadExternalGlb(u);
+      })
+    ).then(function (gltfs) {
+      var byUrl = {};
+      for (var i = 0; i < urls.length; i++) byUrl[urls[i]] = gltfs[i].scene;
+      return byUrl;
+    }).catch(function (err) {
+      _meadowTreesPromise = null;
+      throw err;
+    });
+    return _meadowTreesPromise;
+  }
+
   function captureTreeSlots(THREE, treesGroup) {
     if (!treesGroup || capturedTreeSlots) return;
     treesGroup.updateMatrixWorld(true);
@@ -1436,15 +1460,22 @@
     for (var i = 0; i < treesGroup.children.length; i++) {
       var tr = treesGroup.children[i];
       if (!tr) continue;
-      box.setFromObject(tr);
-      box.getSize(size);
+      var content = tr.getObjectByName && tr.getObjectByName('__content');
+      var explicitH = (tr.userData && tr.userData.targetHeight) ||
+        (content && content.userData && content.userData.targetHeight) || 0;
+      var h = explicitH;
+      if (!(h > 2)) {
+        box.setFromObject(tr);
+        box.getSize(size);
+        h = size.y > 2 ? size.y : 12;
+      }
       slots.push({
         name: tr.name || ('tree_' + (i + 1)),
         x: tr.position.x,
         y: tr.position.y,
         z: tr.position.z,
         rotY: tr.rotation.y || 0,
-        height: size.y > 2 ? size.y : 12,
+        height: h,
         idx: i,
       });
     }
@@ -1491,14 +1522,10 @@
     var treesGroup = scene.getObjectByName('Trees');
     if (!treesGroup || !capturedTreeSlots || !capturedTreeSlots.length) return Promise.resolve(false);
 
-    var urls = [];
-    MEADOW_TREE_TYPES.forEach(function (t) {
-      urls.push(t.url, t.lodUrl);
-    });
+    var treesPromise = prefetchMeadowTrees(api);
+    if (!treesPromise) return Promise.resolve(false);
 
-    return Promise.all(urls.map(function (u) { return api.loadExternalGlb(u); })).then(function (gltfs) {
-      var byUrl = {};
-      for (var i = 0; i < urls.length; i++) byUrl[urls[i]] = gltfs[i].scene;
+    return treesPromise.then(function (byUrl) {
 
       // Remove all existing City trees and clear old Tree Animate animation mixers
       for (var c = 0; c < treesGroup.children.length; c++) {
@@ -1648,6 +1675,13 @@
     if (!treesGroup) return;
     treesGroup.updateMatrixWorld(true);
     captureTreeSlots(THREE, treesGroup);
+
+    // Skip optimizing/decimating placeholder trees — applyMeadowTrees replaces them immediately
+    var hasMeshes = false;
+    treesGroup.traverse(function (o) {
+      if (o.isMesh) hasMeshes = true;
+    });
+    if (!hasMeshes) return;
 
     var farAnchors = [];
     var tunedMats = new Set();
@@ -2259,12 +2293,26 @@
         }
       }
     });
-    // Bake one-shot world cubemap PMREM reflections onto car exteriors and windows (0 runtime FPS cost)
-    bakeVehicleWorldReflections(THREE, api, vehSharedMats);
+    function revealCityScene() {
+      if (window.__SKY_CITY_COMMITTED__) return;
+      window.__SKY_CITY_COMMITTED__ = true;
+      if (typeof api.renderFrames === 'function') api.renderFrames(2);
+      if (typeof window.__SKY_CITY_HIDE_LOADER__ === 'function') {
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            window.__SKY_CITY_HIDE_LOADER__();
+          });
+        });
+      }
+    }
 
-    // Async replace all City trees with Meadow's opaque 3D trees, then refresh the world reflection probe
-    applyMeadowTrees(THREE, api, api.scene, api.registry).then(function (ok) {
-      if (ok) bakeVehicleWorldReflections(THREE, api, vehSharedMats);
+    // Async replace all City trees with prefetched Meadow opaque 3D trees, then bake world reflections once and reveal all at once
+    applyMeadowTrees(THREE, api, api.scene, api.registry).then(function () {
+      bakeVehicleWorldReflections(THREE, api, vehSharedMats);
+      revealCityScene();
+    }, function () {
+      bakeVehicleWorldReflections(THREE, api, vehSharedMats);
+      revealCityScene();
     });
 
     if (window.console && console.info) {
@@ -2281,14 +2329,20 @@
 
   var poll = setInterval(function () {
     try {
+      // Kick off Meadow tree downloads immediately in parallel with showcase assets
+      if (window.__SHOWCASE__ && typeof window.__SHOWCASE__.loadExternalGlb === 'function') {
+        prefetchMeadowTrees(window.__SHOWCASE__);
+      }
       if (optimizeCity()) clearInterval(poll);
     } catch (e) {
       clearInterval(poll);
+      window.__SKY_CITY_COMMITTED__ = true;
+      if (typeof window.__SKY_CITY_HIDE_LOADER__ === 'function') window.__SKY_CITY_HIDE_LOADER__();
       if (window.console && console.warn) {
         console.warn('[SkyCityOpt] Optimization error:', e);
       }
     }
-  }, 200);
+  }, 30);
 
   window.__SKY_CITY_OPT__ = {
     stats: stats,
