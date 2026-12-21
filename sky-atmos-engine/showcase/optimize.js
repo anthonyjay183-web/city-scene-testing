@@ -138,36 +138,36 @@
         name: '__opt_veh_chrome',
         color: 0xffffff,
         vertexColors: true,
-        roughness: 0.08,
+        roughness: 0.06,
         metalness: 0.94,
-        envMapIntensity: 0.95,
+        envMapIntensity: 1.15,
         side: THREE.FrontSide,
       }),
       glossy: new THREE.MeshStandardMaterial({
         name: '__opt_veh_glossy',
         color: 0xffffff,
         vertexColors: true,
-        roughness: 0.14,
-        metalness: 0.38,
-        envMapIntensity: 0.68,
+        roughness: 0.085,
+        metalness: 0.42,
+        envMapIntensity: 0.96,
         side: THREE.FrontSide,
       }),
       satin: new THREE.MeshStandardMaterial({
         name: '__opt_veh_satin',
         color: 0xffffff,
         vertexColors: true,
-        roughness: 0.48,
-        metalness: 0.14,
-        envMapIntensity: 0.32,
+        roughness: 0.38,
+        metalness: 0.16,
+        envMapIntensity: 0.48,
         side: THREE.FrontSide,
       }),
       matte: new THREE.MeshStandardMaterial({
         name: '__opt_veh_matte',
         color: 0xffffff,
         vertexColors: true,
-        roughness: 0.86,
+        roughness: 0.84,
         metalness: 0.04,
-        envMapIntensity: 0.22,
+        envMapIntensity: 0.30,
         side: THREE.FrontSide,
       }),
     };
@@ -213,21 +213,21 @@
           mat.envMap = envTex;
           if (isGlass) {
             if (mat.color && !/orange|red|amber|tail/i.test(mName)) {
-              mat.color.setHex(0x0a1016);
+              mat.color.setHex(0x0d1520);
             }
-            mat.roughness = 0.035;
-            mat.metalness = Math.max(typeof mat.metalness === 'number' ? mat.metalness : 0.22, 0.22);
+            mat.roughness = 0.025;
+            mat.metalness = Math.max(typeof mat.metalness === 'number' ? mat.metalness : 0.24, 0.24);
             mat.opacity = Math.max(mat.opacity || 0.84, 0.88);
-            mat.envMapIntensity = 1.15;
+            mat.envMapIntensity = 1.28;
             mat.depthWrite = false;
           } else if (/tire|tyre|rubber|matt|matte|interior|seat|dash|carpet|plastic/i.test(mName)) {
-            mat.envMapIntensity = Math.min(typeof mat.envMapIntensity === 'number' ? mat.envMapIntensity : 0.25, 0.25);
+            mat.envMapIntensity = Math.min(typeof mat.envMapIntensity === 'number' ? mat.envMapIntensity : 0.32, 0.32);
           } else {
             // Textured exterior paint, chrome trims, headlights, and body decals
             var isChrome = /chrome|mirror|metal|rim|wheel|alloy/i.test(mName);
-            mat.envMapIntensity = isChrome ? 0.92 : 0.58;
+            mat.envMapIntensity = isChrome ? 1.15 : 0.88;
             if (!mat.roughnessMap && typeof mat.roughness === 'number') {
-              mat.roughness = Math.min(mat.roughness, isChrome ? 0.12 : 0.22);
+              mat.roughness = Math.min(mat.roughness, isChrome ? 0.07 : 0.11);
             }
           }
           mat.needsUpdate = true;
@@ -314,7 +314,9 @@
     var prevVehVis = vehGroup ? vehGroup.visible : true;
     var prevReflVis = g.reflector ? g.reflector.visible : false;
     var prevShadowAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
+    var meadowSkyMesh = window.__SKY_MEADOW_SKY__ && window.__SKY_MEADOW_SKY__.mesh ? window.__SKY_MEADOW_SKY__.mesh : null;
     var prevCloudsPos = g.clouds && g.clouds.position ? g.clouds.position.clone() : null;
+    var prevMeadowSkyPos = meadowSkyMesh && meadowSkyMesh.position ? meadowSkyMesh.position.clone() : null;
     var prevRT = renderer.getRenderTarget ? renderer.getRenderTarget() : null;
 
     var newEnvRT = null;
@@ -322,6 +324,7 @@
       if (vehGroup) vehGroup.visible = false;
       if (g.reflector) g.reflector.visible = false;
       if (g.clouds && g.clouds.position) g.clouds.position.copy(cubeCam.position);
+      if (meadowSkyMesh && meadowSkyMesh.position) meadowSkyMesh.position.copy(cubeCam.position);
       if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
 
       scene.add(cubeCam);
@@ -338,6 +341,7 @@
       if (vehGroup) vehGroup.visible = prevVehVis;
       if (g.reflector) g.reflector.visible = prevReflVis;
       if (g.clouds && prevCloudsPos) g.clouds.position.copy(prevCloudsPos);
+      if (meadowSkyMesh && prevMeadowSkyPos) meadowSkyMesh.position.copy(prevMeadowSkyPos);
       if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevShadowAuto;
       if (renderer.setRenderTarget) renderer.setRenderTarget(prevRT);
       cubeRT.dispose();
@@ -1513,7 +1517,160 @@
     }
   }
 
-  function styleMeadowTreeScene(THREE, root, isNear, maxAniso) {
+  // Ported from Meadow (assets/app.js): leaf JPEGs sit on a black background with no alpha,
+  // so hardware mipmaps average green leaves toward black and make far trees look bare/stippled.
+  // Flood-filling background pixels with nearest leaf green keeps mipmaps lush green-on-green.
+  var __skyLeafDilateCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function dilateLeafTexture(THREE, tex, maxAniso) {
+    try {
+      if (!tex || !tex.image) return tex;
+      var img = tex.image;
+      var w = img.width, h = img.height;
+      if (!w || !h || w > 2048 || h > 2048) return tex;
+      if (__skyLeafDilateCache && __skyLeafDilateCache.has(img)) {
+        return __skyLeafDilateCache.get(img);
+      }
+      var cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      var ctx = cv.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return tex;
+      ctx.drawImage(img, 0, 0);
+      var id = ctx.getImageData(0, 0, w, h);
+      var px = id.data;
+      var n = w * h;
+      var known = new Uint8Array(n);
+      var queue = new Int32Array(n);
+      var qh = 0, qt = 0, knownCount = 0;
+      for (var i = 0; i < n; i++) {
+        var o = i * 4;
+        if (px[o + 3] > 20 && Math.max(px[o], px[o + 1], px[o + 2]) > 24) {
+          known[i] = 1;
+          queue[qt++] = i;
+          knownCount++;
+        }
+      }
+      if (knownCount < n * 0.02 || knownCount > n * 0.96) return tex;
+      while (qh < qt) {
+        var cur = queue[qh++];
+        var cx = cur % w;
+        var cy = (cur / w) | 0;
+        var co = cur * 4;
+        if (cx > 0 && !known[cur - 1]) {
+          known[cur - 1] = 1;
+          queue[qt++] = cur - 1;
+          var nl = (cur - 1) * 4;
+          px[nl] = px[co]; px[nl + 1] = px[co + 1]; px[nl + 2] = px[co + 2];
+        }
+        if (cx < w - 1 && !known[cur + 1]) {
+          known[cur + 1] = 1;
+          queue[qt++] = cur + 1;
+          var nr = (cur + 1) * 4;
+          px[nr] = px[co]; px[nr + 1] = px[co + 1]; px[nr + 2] = px[co + 2];
+        }
+        if (cy > 0 && !known[cur - w]) {
+          known[cur - w] = 1;
+          queue[qt++] = cur - w;
+          var nu = (cur - w) * 4;
+          px[nu] = px[co]; px[nu + 1] = px[co + 1]; px[nu + 2] = px[co + 2];
+        }
+        if (cy < h - 1 && !known[cur + w]) {
+          known[cur + w] = 1;
+          queue[qt++] = cur + w;
+          var nd = (cur + w) * 4;
+          px[nd] = px[co]; px[nd + 1] = px[co + 1]; px[nd + 2] = px[co + 2];
+        }
+      }
+      ctx.putImageData(id, 0, 0);
+      var out = new THREE.CanvasTexture(cv);
+      out.colorSpace = tex.colorSpace !== undefined ? tex.colorSpace : THREE.SRGBColorSpace;
+      out.wrapS = tex.wrapS;
+      out.wrapT = tex.wrapT;
+      out.flipY = tex.flipY;
+      out.generateMipmaps = true;
+      out.minFilter = THREE.LinearMipmapLinearFilter;
+      out.magFilter = THREE.LinearFilter;
+      if (maxAniso > 1) out.anisotropy = maxAniso;
+      if (tex.repeat && out.repeat) out.repeat.copy(tex.repeat);
+      if (tex.offset && out.offset) out.offset.copy(tex.offset);
+      out.needsUpdate = true;
+      if (__skyLeafDilateCache) __skyLeafDilateCache.set(img, out);
+      return out;
+    } catch (e) {
+      return tex;
+    }
+  }
+
+  function applyMeadowLeafShader(THREE, mat, api) {
+    if (!mat || (mat.userData && mat.userData.__meadowLeafStyled)) return;
+    mat.userData = mat.userData || {};
+    mat.userData.__meadowLeafStyled = true;
+    var sunVec = (api && api.graphics && api.graphics.sunDir) ? api.graphics.sunDir : new THREE.Vector3(-0.79, 0.18, -0.58).normalize();
+    mat.customProgramCacheKey = function () { return 'city-meadow-leaf-sunset-v1'; };
+    mat.onBeforeCompile = function (shader) {
+      shader.uniforms.uLeafSunDir = { value: sunVec };
+      shader.vertexShader =
+        'varying vec3 vCityLeafWP;\n' +
+        'varying vec3 vCityLeafWN;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n' +
+          '#ifdef USE_INSTANCING\n' +
+          '  vec4 clWP = modelMatrix * instanceMatrix * vec4(transformed, 1.0);\n' +
+          '  vCityLeafWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);\n' +
+          '#else\n' +
+          '  vec4 clWP = modelMatrix * vec4(transformed, 1.0);\n' +
+          '  vCityLeafWN = normalize(mat3(modelMatrix) * normal);\n' +
+          '#endif\n' +
+          'vCityLeafWP = clWP.xyz;\n'
+        );
+      shader.fragmentShader =
+        'uniform vec3 uLeafSunDir;\n' +
+        'varying vec3 vCityLeafWP;\n' +
+        'varying vec3 vCityLeafWN;\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            '#include <color_fragment>\n' +
+            'diffuseColor.rgb = pow(clamp(diffuseColor.rgb, 0.0, 1.0), vec3(1.10)) * 1.48;\n' +
+            'float clLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));\n' +
+            'diffuseColor.rgb = clamp(mix(vec3(clLuma), diffuseColor.rgb, 1.38) * vec3(0.94, 1.12, 0.66), 0.0, 1.0);\n' +
+            'float clCamDist = length(cameraPosition - vCityLeafWP);\n' +
+            'diffuseColor.rgb = mix(diffuseColor.rgb, max(diffuseColor.rgb, vec3(0.085, 0.145, 0.055)), smoothstep(18.0, 85.0, clCamDist) * 0.72);\n' +
+            'if (!gl_FrontFacing) diffuseColor.rgb *= 0.88;\n'
+          )
+          .replace(
+            '#include <lights_fragment_end>',
+            '#include <lights_fragment_end>\n' +
+            'vec3 clV = normalize(cameraPosition - vCityLeafWP);\n' +
+            'vec3 clN = normalize(vCityLeafWN);\n' +
+            'if (!gl_FrontFacing) clN = -clN;\n' +
+            'float clBack = pow(clamp(dot(clV, -uLeafSunDir), 0.0, 1.0), 2.2);\n' +
+            'float clRim = pow(1.0 - abs(dot(clV, clN)), 2.0);\n' +
+            'float clHemi = clamp(clN.y * 0.5 + 0.5, 0.0, 1.0);\n' +
+            'float clSunset = 1.0 - smoothstep(0.18, 0.48, uLeafSunDir.y);\n' +
+            'vec3 clSssCol = mix(vec3(0.55, 0.96, 0.22), vec3(1.15, 0.46, 0.18), clSunset);\n' +
+            'reflectedLight.directDiffuse += diffuseColor.rgb * clSssCol * (clBack * 0.58 + clRim * clBack * 0.52 + (gl_FrontFacing ? 0.0 : 0.14));\n' +
+            'vec3 clAmbLo = mix(vec3(0.22, 0.28, 0.14), vec3(0.26, 0.17, 0.19), clSunset);\n' +
+            'vec3 clAmbHi = mix(vec3(0.24, 0.34, 0.44), vec3(0.48, 0.25, 0.28), clSunset);\n' +
+            'reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * mix(clAmbLo, clAmbHi, clHemi));\n' +
+            'reflectedLight.directSpecular *= 0.16;\n'
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            '{\n' +
+            '  float clAir = smoothstep(42.0, 170.0, length(cameraPosition - vCityLeafWP)) * 0.24;\n' +
+            '  float clAirSun = 1.0 - smoothstep(0.18, 0.48, uLeafSunDir.y);\n' +
+            '  vec3 clAirCol = mix(vec3(0.46, 0.62, 0.80), vec3(0.56, 0.28, 0.28), clAirSun);\n' +
+            '  outgoingLight = mix(outgoingLight, clAirCol, clAir);\n' +
+            '}\n' +
+            '#include <opaque_fragment>\n'
+          );
+    };
+    mat.needsUpdate = true;
+  }
+
+  function styleMeadowTreeScene(THREE, root, isNear, maxAniso, api) {
     root.traverse(function (obj) {
       if (!obj.isMesh) return;
       var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -1526,9 +1683,14 @@
         mat.transparent = false;
         mat.alphaTest = 0;
         mat.depthWrite = true;
-        mat.envMapIntensity = isLeaves ? 0.65 : 0.45;
+        mat.side = isLeaves ? THREE.DoubleSide : mat.side;
+        mat.envMapIntensity = isLeaves ? 0.55 : 0.42;
         if (typeof mat.roughness === 'number') {
-          mat.roughness = Math.max(mat.roughness, isLeaves ? 0.82 : 0.90);
+          mat.roughness = Math.max(mat.roughness, isLeaves ? 0.78 : 0.90);
+        }
+        if (isLeaves && mat.map) {
+          mat.map = dilateLeafTexture(THREE, mat.map, maxAniso);
+          applyMeadowLeafShader(THREE, mat, api);
         }
         applyAnisotropyToMat(THREE, mat, maxAniso);
         mat.needsUpdate = true;
@@ -1546,6 +1708,51 @@
       } else {
         obj.layers.set(0);
       }
+    });
+  }
+
+  function addFillerLeafCrown(THREE, targetGroup, srcLod, specScale, maxAniso, api) {
+    if (!srcLod) return;
+    srcLod.updateMatrixWorld(true);
+    var lBox = new THREE.Box3();
+    var lCenter = new THREE.Vector3();
+    srcLod.traverse(function (m) {
+      if (!m.isMesh || !m.geometry) return;
+      var mats = Array.isArray(m.material) ? m.material : [m.material];
+      var mName = mats[0] && mats[0].name ? mats[0].name : '';
+      if (!/leaf|leaves/i.test(mName)) return;
+      lBox.setFromObject(m);
+      lBox.getCenter(lCenter);
+      var matClone = mats[0].clone();
+      matClone.transparent = false;
+      matClone.alphaTest = 0;
+      matClone.depthWrite = true;
+      matClone.side = THREE.DoubleSide;
+      matClone.roughness = 0.80;
+      matClone.envMapIntensity = 0.55;
+      if (matClone.map) {
+        matClone.map = dilateLeafTexture(THREE, matClone.map, maxAniso);
+        applyMeadowLeafShader(THREE, matClone, api);
+      }
+      applyAnisotropyToMat(THREE, matClone, maxAniso);
+      // Single rotated low-poly leaf crown nestled around the real canopy center (keeps 30 FPS solid)
+      [
+        { rot: 2.15, sc: 0.94, dy: 0.04 },
+      ].forEach(function (cfg, idx) {
+        var fill = new THREE.Mesh(m.geometry, matClone);
+        fill.name = 'canopy_fill_' + idx;
+        var pivot = new THREE.Group();
+        pivot.position.set(lCenter.x * specScale, (lCenter.y + cfg.dy) * specScale, lCenter.z * specScale);
+        pivot.rotation.y = cfg.rot;
+        pivot.scale.setScalar(specScale * cfg.sc);
+        fill.position.set(-lCenter.x, -lCenter.y, -lCenter.z);
+        fill.castShadow = false;
+        fill.receiveShadow = false;
+        fill.userData.__shadowLocked = true;
+        fill.layers.set(3);
+        pivot.add(fill);
+        targetGroup.add(pivot);
+      });
     });
   }
 
@@ -1582,7 +1789,7 @@
         var typeIdx = s % MEADOW_TREE_TYPES.length;
         var spec = MEADOW_TREE_TYPES[typeIdx];
         var camDist = distXZ(slot.x, slot.z, 0, 7.5);
-        var isNear = camDist <= 125;
+        var isNear = camDist <= 165;
 
         if (isNear) {
           var srcHero = byUrl[spec.url];
@@ -1594,7 +1801,7 @@
           var sc = slot.height / Math.max(0.5, size.y);
           clone.scale.setScalar(sc);
           clone.position.set(0, -box.min.y * sc, 0);
-          styleMeadowTreeScene(THREE, clone, true, gpuMaxAniso);
+          styleMeadowTreeScene(THREE, clone, true, gpuMaxAniso, api);
 
           var anchor = new THREE.Group();
           anchor.name = slot.name + ' (Meadow ' + spec.id + ')';
@@ -1602,6 +1809,13 @@
           anchor.rotation.y = slot.rotY;
           anchor.userData.selectable = true;
           anchor.add(clone);
+          // Add lightweight rotated leaf crowns inside the canopy so midground trees stay full & leafy
+          if (byUrl[spec.lodUrl]) {
+            var fillWrap = new THREE.Group();
+            fillWrap.position.set(0, -box.min.y * sc, 0);
+            addFillerLeafCrown(THREE, fillWrap, byUrl[spec.lodUrl], sc, gpuMaxAniso, api);
+            anchor.add(fillWrap);
+          }
           treesGroup.add(anchor);
           replaced++;
         } else {
@@ -1609,13 +1823,17 @@
         }
       }
 
-      // Instance distant Meadow _lod.glb trees by species
+      // Instance distant Meadow _lod.glb trees by species (with 3x layered leaf crowns so distant trees stay lush!)
       var rotQ = new THREE.Quaternion();
       var upAxis = new THREE.Vector3(0, 1, 0);
       var posV = new THREE.Vector3();
       var sclV = new THREE.Vector3();
       var m4 = new THREE.Matrix4();
       var localM4 = new THREE.Matrix4();
+      var extraM4 = new THREE.Matrix4();
+      var extraRot = new THREE.Quaternion();
+      var extraPos = new THREE.Vector3();
+      var extraScl = new THREE.Vector3();
 
       for (var ti = 0; ti < MEADOW_TREE_TYPES.length; ti++) {
         var fSlots = farByType[ti];
@@ -1643,27 +1861,51 @@
           var proto = lodMeshes[mi];
           var mat = Array.isArray(proto.material) ? proto.material.map(function (mm) { return mm.clone(); }) : proto.material.clone();
           var matsArr = Array.isArray(mat) ? mat : [mat];
+          var isLeafPart = /leaf|leaves/i.test((matsArr[0] && matsArr[0].name) || '');
           for (var j = 0; j < matsArr.length; j++) {
             matsArr[j].transparent = false;
             matsArr[j].alphaTest = 0;
             matsArr[j].depthWrite = true;
-            matsArr[j].envMapIntensity = 0.55;
-            if (typeof matsArr[j].roughness === 'number') matsArr[j].roughness = Math.max(matsArr[j].roughness, 0.85);
+            matsArr[j].side = isLeafPart ? THREE.DoubleSide : matsArr[j].side;
+            matsArr[j].envMapIntensity = isLeafPart ? 0.55 : 0.42;
+            if (typeof matsArr[j].roughness === 'number') matsArr[j].roughness = Math.max(matsArr[j].roughness, isLeafPart ? 0.78 : 0.88);
+            if (isLeafPart && matsArr[j].map) {
+              matsArr[j].map = dilateLeafTexture(THREE, matsArr[j].map, gpuMaxAniso);
+              applyMeadowLeafShader(THREE, matsArr[j], api);
+            }
             applyAnisotropyToMat(THREE, matsArr[j], gpuMaxAniso);
             matsArr[j].needsUpdate = true;
           }
 
-          var inst = new THREE.InstancedMesh(proto.geometry, mat, fSlots.length);
+          var layers = isLeafPart ? 3 : 1;
+          var inst = new THREE.InstancedMesh(proto.geometry, mat, fSlots.length * layers);
           inst.name = fSpec.id + '_lod_part_' + mi;
           localM4.multiplyMatrices(invSrc, proto.matrixWorld);
+          var outIdx = 0;
+          var leafCfgs = [
+            { rot: 0, sc: 1.0, dy: 0 },
+            { rot: 2.09, sc: 0.98, dy: 0.08 },
+            { rot: 4.19, sc: 0.90, dy: -0.05 },
+          ];
           for (var k = 0; k < fSlots.length; k++) {
             var sl = fSlots[k];
             var fSc = sl.height / rawH;
-            rotQ.setFromAxisAngle(upAxis, sl.rotY);
-            posV.set(sl.x, sl.y - rawMinY * fSc, sl.z);
-            sclV.set(fSc, fSc, fSc);
-            m4.compose(posV, rotQ, sclV).multiply(localM4);
-            inst.setMatrixAt(k, m4);
+            for (var li = 0; li < layers; li++) {
+              var lc = leafCfgs[li];
+              rotQ.setFromAxisAngle(upAxis, sl.rotY);
+              posV.set(sl.x, sl.y - rawMinY * fSc, sl.z);
+              sclV.set(fSc, fSc, fSc);
+              m4.compose(posV, rotQ, sclV);
+              if (li > 0) {
+                extraRot.setFromAxisAngle(upAxis, lc.rot);
+                extraPos.set(0, lc.dy, 0);
+                extraScl.set(lc.sc, lc.sc, lc.sc);
+                extraM4.compose(extraPos, extraRot, extraScl);
+                m4.multiply(extraM4);
+              }
+              m4.multiply(localM4);
+              inst.setMatrixAt(outIdx++, m4);
+            }
           }
           inst.instanceMatrix.needsUpdate = true;
           inst.computeBoundingSphere();
@@ -2283,18 +2525,95 @@
 
     var groundGroup = api.scene.getObjectByName('Ground & Roads');
     if (groundGroup) {
+      var groundAniso = 16;
+      if (api.graphics && api.graphics.renderer && api.graphics.renderer.capabilities && api.graphics.renderer.capabilities.getMaxAnisotropy) {
+        groundAniso = Math.max(4, Math.min(16, api.graphics.renderer.capabilities.getMaxAnisotropy()));
+      }
+      var texLoader = typeof THREE.TextureLoader === 'function' ? new THREE.TextureLoader() : null;
+      var loadGroundTex = function (url, isColor, rep) {
+        if (!texLoader) return null;
+        var t = texLoader.load(url);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.generateMipmaps = true;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.magFilter = THREE.LinearFilter;
+        t.anisotropy = groundAniso;
+        if (isColor) t.colorSpace = THREE.SRGBColorSpace;
+        if (rep && t.repeat) t.repeat.set(rep[0], rep[1]);
+        return t;
+      };
+      var sidewalkMat = null;
+      var concreteBlockMat = null;
+      if (texLoader) {
+        var swMap = loadGroundTex('/assets/city/american-sidewalk_color.jpg', true, [1, 1]);
+        var swNorm = loadGroundTex('/assets/city/american-sidewalk_normal.jpg', false, [1, 1]);
+        var swRough = loadGroundTex('/assets/city/american-sidewalk_roughness.jpg', false, [1, 1]);
+        sidewalkMat = new THREE.MeshStandardMaterial({
+          name: 'sidewalk_pbr',
+          map: swMap,
+          normalMap: swNorm,
+          normalScale: new THREE.Vector2(0.28, 0.28),
+          roughnessMap: swRough,
+          roughness: 1.0,
+          metalness: 0.0,
+          envMapIntensity: 0.30,
+          color: new THREE.Color().setRGB(1.42, 1.32, 1.24),
+        });
+        sidewalkMat.customProgramCacheKey = function () { return 'sidewalk-pbr-v1'; };
+        sidewalkMat.onBeforeCompile = function (shader) {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <roughnessmap_fragment>',
+            '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.80, 0.96, roughnessFactor);\n'
+          );
+        };
+
+        var cbMap = loadGroundTex('/assets/city/concrete048_2k_color.jpg', true, [0.5, 0.5]);
+        var cbNorm = loadGroundTex('/assets/city/concrete048_2k_normalgl.jpg', false, [0.5, 0.5]);
+        var cbRough = loadGroundTex('/assets/city/concrete048_2k_roughness.jpg', false, [0.5, 0.5]);
+        concreteBlockMat = new THREE.MeshStandardMaterial({
+          name: 'block_concrete_pbr',
+          map: cbMap,
+          normalMap: cbNorm,
+          normalScale: new THREE.Vector2(0.20, 0.20),
+          roughnessMap: cbRough,
+          roughness: 1.0,
+          metalness: 0.0,
+          envMapIntensity: 0.28,
+          color: new THREE.Color().setRGB(0.92, 0.88, 0.84),
+        });
+        concreteBlockMat.customProgramCacheKey = function () { return 'block-concrete-pbr-v1'; };
+        concreteBlockMat.onBeforeCompile = function (shader) {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <roughnessmap_fragment>',
+            '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.82, 0.96, roughnessFactor);\n'
+          );
+        };
+      }
+
       groundGroup.traverse(function (obj) {
         if (!obj.isMesh) return;
-        if (obj.name === 'City floor') {
+        var gName = obj.name || '';
+        if (gName === 'City floor') {
           obj.castShadow = false;
           obj.receiveShadow = false;
           obj.userData.__shadowLocked = true;
           obj.layers.set(3);
           stats.reflCulled++;
-        } else if (/^Curb/.test(obj.name || '')) {
+        } else if (/^Curb/.test(gName)) {
           if (obj.castShadow) stats.shadowCulled++;
           obj.castShadow = false;
           obj.userData.__shadowLocked = true;
+        } else if (gName === 'Sidewalk (plaza side)' && sidewalkMat) {
+          obj.material = sidewalkMat;
+        } else if ((gName === 'Sidewalk / lot (far side)' || gName === 'West block' || gName === 'North block') && concreteBlockMat) {
+          obj.material = concreteBlockMat;
+        } else if (gName === 'Plaza paving' && obj.material) {
+          obj.material.aoMap = null;
+          obj.material.aoMapIntensity = 0;
+          if (obj.material.normalScale && obj.material.normalScale.set) obj.material.normalScale.set(0.32, 0.32);
+          obj.material.envMapIntensity = 0.34;
+          applyAnisotropyToMat(THREE, obj.material, groundAniso);
+          obj.material.needsUpdate = true;
         }
       });
       freezeStaticTransforms(groundGroup);

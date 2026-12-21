@@ -292,6 +292,23 @@
         if (g.grade.uniforms.uSharpen) {
           g.grade.uniforms.uSharpen.value = 0;
         }
+        if (g.grade.uniforms.uWarm) {
+          g.grade.uniforms.uWarm.value = 0.018;
+        }
+        if (g.grade.uniforms.uSat) {
+          g.grade.uniforms.uSat.value = 0.94;
+        }
+        if (g.grade.uniforms.uContrast) {
+          g.grade.uniforms.uContrast.value = 1.04;
+        }
+        if (g.grade.uniforms.uVignette) {
+          g.grade.uniforms.uVignette.value = 0.22;
+        }
+      }
+      if (g.bloom) {
+        g.bloom.strength = 0.032;
+        g.bloom.radius = 0.22;
+        g.bloom.threshold = 4.2;
       }
       if (g.bloom && !g.bloom.__skyQuarterWrapped && typeof g.bloom.setSize === 'function') {
         g.bloom.__skyQuarterWrapped = true;
