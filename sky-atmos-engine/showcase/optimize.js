@@ -217,10 +217,28 @@
             }
             mat.roughness = 0.025;
             mat.metalness = Math.max(typeof mat.metalness === 'number' ? mat.metalness : 0.24, 0.24);
-            mat.opacity = Math.max(mat.opacity || 0.84, 0.88);
-            mat.envMapIntensity = 1.28;
+            mat.opacity = /orange|amber/i.test(mName) ? 0.90 : 0.56;
+            mat.envMapIntensity = 1.08;
             mat.depthWrite = false;
-          } else if (/tire|tyre|rubber|matt|matte|interior|seat|dash|carpet|plastic/i.test(mName)) {
+            if (/orange|amber/i.test(mName) && mat.emissive) {
+              mat.emissive.setHex(0xff7a18);
+              mat.emissiveIntensity = 1.1;
+            }
+          } else if (/front_headlights|right_front_light/i.test(mName)) {
+            if (mat.color) mat.color.setHex(0xfff4dc);
+            if (mat.emissive) {
+              mat.emissive.setHex(0xffe6b8);
+              mat.emissiveIntensity = 3.2;
+            }
+            mat.roughness = 0.08;
+            mat.envMapIntensity = 1.0;
+          } else if (/interior|seat|salon|dash|staring/i.test(mName)) {
+            if (mat.emissive) {
+              mat.emissive.setHex(0x5c3a1c);
+              mat.emissiveIntensity = 0.92;
+            }
+            mat.envMapIntensity = Math.min(typeof mat.envMapIntensity === 'number' ? mat.envMapIntensity : 0.30, 0.30);
+          } else if (/tire|tyre|rubber|matt|matte|carpet|plastic/i.test(mName)) {
             mat.envMapIntensity = Math.min(typeof mat.envMapIntensity === 'number' ? mat.envMapIntensity : 0.32, 0.32);
           } else {
             // Textured exterior paint, chrome trims, headlights, and body decals
@@ -1695,9 +1713,11 @@
         applyAnisotropyToMat(THREE, mat, maxAniso);
         mat.needsUpdate = true;
       }
-      if (isNear && !isLeaves && !isBranches) {
+      if (isNear) {
+        // Opaque geometry leaves/branches/trunk cast crisp dappled leaf shadows onto ground & cars
         obj.castShadow = true;
         obj.receiveShadow = false;
+        obj.userData.__shadowLocked = false;
       } else {
         obj.castShadow = false;
         obj.receiveShadow = false;
@@ -2248,6 +2268,263 @@
     return saved;
   }
 
+  var BUILDING_PACK_SPECS = [
+    { key: 'bldg-brick', url: '/assets/city/buildings/bldg-brick.glb', lodUrl: '/assets/city/buildings/bldg-brick-lod.glb' },
+    { key: 'bldg-shop', url: '/assets/city/buildings/bldg-shop.glb', lodUrl: '/assets/city/buildings/bldg-shop-lod.glb' },
+    { key: 'bldg-derelict-shop', url: '/assets/city/buildings/bldg-derelict-shop.glb', lodUrl: '/assets/city/buildings/bldg-derelict-shop-lod.glb' },
+    { key: 'bldg-oldhouse', url: '/assets/city/buildings/bldg-oldhouse.glb', lodUrl: '/assets/city/buildings/bldg-oldhouse-lod.glb' },
+    { key: 'bldg-warehouse', url: '/assets/city/buildings/bldg-warehouse.glb', lodUrl: '/assets/city/buildings/bldg-warehouse-lod.glb' },
+    { key: 'bldg-towerblock', url: '/assets/city/buildings/bldg-towerblock.glb', lodUrl: '/assets/city/buildings/bldg-towerblock-lod.glb' },
+    { key: 'bldg-towerblock-b', url: '/assets/city/buildings/bldg-towerblock-b.glb', lodUrl: '/assets/city/buildings/bldg-towerblock-b-lod.glb' },
+  ];
+  var _buildingPacksPromise = null;
+  var capturedWallSlots = null;
+
+  function prefetchBuildingPacks(api) {
+    if (_buildingPacksPromise) return _buildingPacksPromise;
+    if (!api || typeof api.loadExternalGlb !== 'function') return null;
+    var urls = [];
+    BUILDING_PACK_SPECS.forEach(function (b) {
+      urls.push(b.url, b.lodUrl);
+    });
+    _buildingPacksPromise = Promise.all(
+      urls.map(function (u) { return api.loadExternalGlb(u); })
+    ).then(function (gltfs) {
+      var byUrl = {};
+      for (var i = 0; i < urls.length; i++) byUrl[urls[i]] = gltfs[i].scene;
+      return byUrl;
+    }).catch(function (err) {
+      _buildingPacksPromise = null;
+      throw err;
+    });
+    return _buildingPacksPromise;
+  }
+
+  function captureStreetWallSlots(THREE, wallsGroup) {
+    if (!wallsGroup || capturedWallSlots) return;
+    wallsGroup.updateMatrixWorld(true);
+    var slots = [];
+    var box = new THREE.Box3();
+    var size = new THREE.Vector3();
+    var center = new THREE.Vector3();
+    for (var i = 0; i < wallsGroup.children.length; i++) {
+      var b = wallsGroup.children[i];
+      if (!b) continue;
+      var name = b.name || '';
+      var prevRotY = b.rotation ? b.rotation.y : 0;
+      if (b.rotation) b.rotation.y = 0;
+      b.updateMatrixWorld(true);
+      box.setFromObject(b);
+      box.getSize(size);
+      box.getCenter(center);
+      if (b.rotation) b.rotation.y = prevRotY;
+      b.updateMatrixWorld(true);
+      if (!(size.x > 2 && size.y > 2 && size.z > 2)) continue;
+      var rotY = prevRotY;
+      if (/^far_wall_/i.test(name)) {
+        rotY = Math.PI;
+      } else if (/^stone_lowrise_A/i.test(name)) {
+        rotY = 0;
+      } else if (/^stone_lowrise_B/i.test(name)) {
+        rotY = Math.PI / 2;
+      }
+      slots.push({
+        name: name,
+        x: center.x,
+        y: box.min.y,
+        z: center.z,
+        w: size.x,
+        h: size.y,
+        d: size.z,
+        rotY: rotY,
+        idx: i,
+      });
+    }
+    capturedWallSlots = slots;
+  }
+
+  function pickBuildingPackKey(slot) {
+    if (/brick mid-rise/i.test(slot.name)) {
+      return slot.h > 28 ? 'bldg-towerblock' : 'bldg-brick';
+    }
+    var pool;
+    if (slot.h <= 14.5) {
+      pool = ['bldg-shop', 'bldg-brick', 'bldg-derelict-shop'];
+    } else if (slot.h <= 22) {
+      pool = ['bldg-brick', 'bldg-derelict-shop', 'bldg-warehouse', 'bldg-oldhouse'];
+    } else {
+      pool = ['bldg-towerblock', 'bldg-towerblock-b', 'bldg-oldhouse', 'bldg-warehouse'];
+    }
+    return pool[slot.idx % pool.length];
+  }
+
+  function applyBuildingPacks(THREE, api, scene) {
+    if (typeof api.loadExternalGlb !== 'function') return Promise.resolve(false);
+    var wallsGroup = scene.getObjectByName('Street Walls');
+    if (!wallsGroup || !capturedWallSlots || !capturedWallSlots.length) return Promise.resolve(false);
+    var packPromise = prefetchBuildingPacks(api);
+    if (!packPromise) return Promise.resolve(false);
+
+    return packPromise.then(function (byUrl) {
+      var specByKey = {};
+      BUILDING_PACK_SPECS.forEach(function (sp) { specByKey[sp.key] = sp; });
+
+      var gpuMaxAniso = 16;
+      if (api.graphics && api.graphics.renderer && api.graphics.renderer.capabilities && api.graphics.renderer.capabilities.getMaxAnisotropy) {
+        gpuMaxAniso = Math.max(4, Math.min(16, api.graphics.renderer.capabilities.getMaxAnisotropy()));
+      }
+
+      // Measure raw bounding box of each building pack (hero & lod) once
+      var rawBoxCache = {};
+      function getRawBox(url) {
+        if (rawBoxCache[url]) return rawBoxCache[url];
+        var src = byUrl[url];
+        if (!src) return null;
+        src.updateMatrixWorld(true);
+        var b = new THREE.Box3().setFromObject(src);
+        var sz = new THREE.Vector3();
+        var ct = new THREE.Vector3();
+        b.getSize(sz);
+        b.getCenter(ct);
+        rawBoxCache[url] = { minY: b.min.y, cx: ct.x, cz: ct.z, w: Math.max(0.1, sz.x), h: Math.max(0.1, sz.y), d: Math.max(0.1, sz.z) };
+        return rawBoxCache[url];
+      }
+
+      // Add natural sunset sunlight + warm-ground/cool-sky Global Illumination (GI) bounce tint to building packs
+      function applyBuildingSunGIShader(mat) {
+        if (!mat || (mat.userData && mat.userData.__bldgGI)) return;
+        mat.userData = mat.userData || {};
+        mat.userData.__bldgGI = true;
+        var sunVec = (api && api.graphics && api.graphics.sunDir) ? api.graphics.sunDir : new THREE.Vector3(-0.79, 0.18, -0.58).normalize();
+        mat.customProgramCacheKey = function () { return 'bldg-pack-gi-v1'; };
+        mat.onBeforeCompile = function (shader) {
+          shader.uniforms.uBldgSunDir = { value: sunVec };
+          shader.vertexShader =
+            'varying vec3 vBldgWP;\n' +
+            'varying vec3 vBldgWN;\n' +
+            shader.vertexShader.replace(
+              '#include <worldpos_vertex>',
+              '#include <worldpos_vertex>\n' +
+              'vBldgWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n' +
+              'vBldgWN = normalize(mat3(modelMatrix) * objectNormal);\n'
+            );
+          shader.fragmentShader =
+            'uniform vec3 uBldgSunDir;\n' +
+            'varying vec3 vBldgWP;\n' +
+            'varying vec3 vBldgWN;\n' +
+            shader.fragmentShader.replace(
+              '#include <lights_fragment_end>',
+              '#include <lights_fragment_end>\n' +
+              '{\n' +
+              '  vec3 bgN = normalize(vBldgWN);\n' +
+              '  float bgSunWrap = max(dot(bgN, uBldgSunDir) * 0.82 + 0.18, 0.0);\n' +
+              '  float bgAnti = clamp(-dot(bgN, uBldgSunDir), 0.0, 1.0);\n' +
+              '  float bgUp = smoothstep(-0.25, 0.85, bgN.y);\n' +
+              '  float bgH = exp(-max(vBldgWP.y, 0.0) / 42.0);\n' +
+              '  float bgSunset = 1.0 - smoothstep(0.18, 0.48, uBldgSunDir.y);\n' +
+              '  vec3 giSky = mix(vec3(0.30, 0.40, 0.56), vec3(0.30, 0.36, 0.56), bgSunset);\n' +
+              '  vec3 giGround = mix(vec3(0.32, 0.30, 0.26), vec3(0.58, 0.30, 0.22), bgSunset);\n' +
+              '  vec3 giAnti = mix(vec3(0.20, 0.26, 0.36), vec3(0.25, 0.28, 0.44), bgSunset);\n' +
+              '  vec3 sunWarm = mix(vec3(1.0, 0.96, 0.90), vec3(1.18, 0.82, 0.62), bgSunset);\n' +
+              '  reflectedLight.directDiffuse += diffuseColor.rgb * sunWarm * bgSunWrap * 0.26;\n' +
+              '  vec3 giBounce = mix(giGround * bgH, giSky, bgUp * 0.72 + 0.18) + giAnti * bgAnti * 0.32;\n' +
+              '  reflectedLight.indirectDiffuse += diffuseColor.rgb * giBounce * 0.38;\n' +
+              '}\n'
+            );
+        };
+      }
+
+      // Style materials once per source GLB so clones share clean PBR materials
+      var styledSrcUrls = {};
+      function stylePackSource(url) {
+        if (styledSrcUrls[url]) return;
+        styledSrcUrls[url] = true;
+        var src = byUrl[url];
+        if (!src) return;
+        src.traverse(function (obj) {
+          if (!obj.isMesh) return;
+          var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (var mi = 0; mi < mats.length; mi++) {
+            var mat = mats[mi];
+            if (!mat) continue;
+            var mName = mat.name || '';
+            var isGlass = /glass|window/i.test(mName);
+            applyAnisotropyToMat(THREE, mat, gpuMaxAniso);
+            if (isGlass) {
+              mat.envMapIntensity = 1.2;
+              if (typeof mat.roughness === 'number') mat.roughness = Math.min(mat.roughness, 0.14);
+            } else {
+              mat.envMapIntensity = 0.62;
+            }
+            applyBuildingSunGIShader(mat);
+            mat.needsUpdate = true;
+          }
+        });
+      }
+
+      while (wallsGroup.children.length) {
+        wallsGroup.remove(wallsGroup.children[0]);
+      }
+
+      var replaced = 0;
+      for (var si = 0; si < capturedWallSlots.length; si++) {
+        var slot = capturedWallSlots[si];
+        var key = pickBuildingPackKey(slot);
+        var spec = specByKey[key] || BUILDING_PACK_SPECS[0];
+        var camDist = distXZ(slot.x, slot.z, 0, 7.5);
+        var useLod = camDist > 90 && !/brick mid-rise/i.test(slot.name);
+        var url = (useLod && byUrl[spec.lodUrl]) ? spec.lodUrl : spec.url;
+        var src = byUrl[url];
+        if (!src) continue;
+        stylePackSource(url);
+        var rb = getRawBox(url);
+        if (!rb) continue;
+
+        var clone = src.clone(true);
+        // Facade local +Z; match rotated slot width/depth properly
+        var rotSwap = Math.abs(Math.sin(slot.rotY)) > 0.7;
+        var targetW = rotSwap ? slot.d : slot.w;
+        var targetD = rotSwap ? slot.w : slot.d;
+        var sx = targetW / rb.w;
+        var sy = slot.h / rb.h;
+        var sz = targetD / rb.d;
+        clone.scale.set(sx, sy, sz);
+        clone.position.set(-rb.cx * sx, -rb.minY * sy, -rb.cz * sz);
+        clone.traverse(function (obj) {
+          if (!obj.isMesh) return;
+          obj.castShadow = false;
+          obj.receiveShadow = camDist <= 55;
+          obj.userData.__shadowLocked = true;
+          if (camDist > 85) {
+            obj.layers.set(3);
+            stats.reflCulled++;
+          }
+        });
+
+        var anchor = new THREE.Group();
+        anchor.name = slot.name + ' (' + spec.key + ')';
+        anchor.position.set(slot.x, slot.y, slot.z);
+        anchor.rotation.y = slot.rotY;
+        anchor.userData.selectable = true;
+        anchor.add(clone);
+        wallsGroup.add(anchor);
+        replaced++;
+      }
+
+      freezeStaticTransforms(wallsGroup);
+      window.__SKY_RF_DIRTY__ = true;
+      if (window.console && console.info) {
+        console.info('[SkyCityOpt] Replaced ' + replaced + ' procedural background buildings with 3D building packs.');
+      }
+      return true;
+    }).catch(function (err) {
+      if (window.console && console.warn) {
+        console.warn('[SkyCityOpt] Building pack swap warning:', err);
+      }
+      return false;
+    });
+  }
+
   function optimizeBuildings(THREE, scene, sharedMats) {
     var tunedMats = new Set();
     var skylineGroup = scene.getObjectByName('Skyline');
@@ -2288,33 +2565,7 @@
 
     var wallsGroup = scene.getObjectByName('Street Walls');
     if (wallsGroup) {
-      wallsGroup.updateMatrixWorld(true);
-      var wallWp = new THREE.Vector3();
-      wallsGroup.traverse(function (obj) {
-        if (!obj.isMesh) return;
-        var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (var mi = 0; mi < mats.length; mi++) {
-          var mat = mats[mi];
-          if (!mat || tunedMats.has(mat.uuid)) continue;
-          tunedMats.add(mat.uuid);
-          optimizeSimpleMaterial(THREE, mat, { maxAniso: 16 });
-        }
-        if (obj.castShadow) stats.shadowCulled++;
-        obj.castShadow = false;
-        obj.userData.__shadowLocked = true;
-        obj.getWorldPosition(wallWp);
-        var wDist = distXZ(wallWp.x, wallWp.z, 0, 7.5);
-        obj.receiveShadow = wDist <= 50;
-        if (wDist > 85) {
-          obj.layers.set(3);
-          stats.reflCulled++;
-        }
-      });
-      mergeStaticMeshesLossless(THREE, wallsGroup, sharedMats, {
-        name: '__merged_walls',
-        prefix: 'wall',
-      });
-      freezeStaticTransforms(wallsGroup);
+      captureStreetWallSlots(THREE, wallsGroup);
     }
   }
 
@@ -2392,12 +2643,80 @@
       }
     }
 
-    var nearLamps = [];
-    var farLamps = [];
+    // Turn on all street-lamp cobra-head lenses and collect exact bulb coordinates BEFORE instancing
+    var lampBulbPositions = [];
+    var lampTmpBox = new THREE.Box3();
+    var lampTmpCenter = new THREE.Vector3();
+    var lampTunedLensMats = new Set();
     for (var li = 0; li < lampAnchors.length; li++) {
       var lp = lampAnchors[li];
-      if (distXZ(lp.position.x, lp.position.z, 0, 7.5) <= 36) nearLamps.push(lp);
-      else farLamps.push(lp);
+      lp.updateMatrixWorld(true);
+      var anchorBulbs = [];
+      var highestY = -Infinity;
+      var highestCenter = null;
+      lp.traverse(function (m) {
+        if (!m.isMesh || !m.geometry) return;
+        var mats = Array.isArray(m.material) ? m.material : [m.material];
+        var hasLens = false;
+        for (var j = 0; j < mats.length; j++) {
+          var mat = mats[j];
+          if (!mat) continue;
+          var mn = mat.name || '';
+          if (/translucent_glass|bulb|lamp_glass|light_lens|head_glass/i.test(mn)) {
+            hasLens = true;
+            if (!lampTunedLensMats.has(mat.uuid)) {
+              lampTunedLensMats.add(mat.uuid);
+              if (mat.color) mat.color.setHex(0xfff0cf);
+              if (mat.emissive) {
+                mat.emissive.setHex(0xffca78);
+                mat.emissiveIntensity = 3.8;
+              }
+              mat.transparent = false;
+              mat.opacity = 1.0;
+              mat.roughness = 0.14;
+              mat.needsUpdate = true;
+            }
+          }
+        }
+        lampTmpBox.setFromObject(m);
+        if (!lampTmpBox.isEmpty()) {
+          lampTmpBox.getCenter(lampTmpCenter);
+          if (lampTmpBox.max.y > highestY) {
+            highestY = lampTmpBox.max.y;
+            if (!highestCenter) highestCenter = new THREE.Vector3();
+            highestCenter.copy(lampTmpCenter);
+          }
+          if (hasLens) {
+            // Deduplicate multi-pane glass on the same cobra head (~0.9m) while keeping double-arm lamps separate
+            var dup = false;
+            for (var bi = 0; bi < anchorBulbs.length; bi++) {
+              if (anchorBulbs[bi].distanceToSquared(lampTmpCenter) < 0.81) {
+                anchorBulbs[bi].lerp(lampTmpCenter, 0.5);
+                dup = true;
+                break;
+              }
+            }
+            if (!dup) anchorBulbs.push(lampTmpCenter.clone());
+          }
+        }
+      });
+      if (!anchorBulbs.length && highestCenter) {
+        anchorBulbs.push(highestCenter);
+      }
+      for (var abi = 0; abi < anchorBulbs.length; abi++) {
+        lampBulbPositions.push(anchorBulbs[abi]);
+      }
+    }
+    if (lampBulbPositions.length > 0) {
+      addStreetLightGlows(THREE, scene, lampBulbPositions);
+    }
+
+    var nearLamps = [];
+    var farLamps = [];
+    for (var li2 = 0; li2 < lampAnchors.length; li2++) {
+      var lp2 = lampAnchors[li2];
+      if (distXZ(lp2.position.x, lp2.position.z, 0, 7.5) <= 36) nearLamps.push(lp2);
+      else farLamps.push(lp2);
     }
     if (nearLamps.length >= 2) {
       stats.furnInstancedSaved += batchAnchorsIntoInstanced(THREE, furnGroup, nearLamps, 'Street lamps near (instanced)', {
@@ -2532,7 +2851,10 @@
       var texLoader = typeof THREE.TextureLoader === 'function' ? new THREE.TextureLoader() : null;
       var loadGroundTex = function (url, isColor, rep) {
         if (!texLoader) return null;
-        var t = texLoader.load(url);
+        var t = texLoader.load(url, function () {
+          t.needsUpdate = true;
+          window.__SKY_RF_DIRTY__ = true;
+        });
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.generateMipmaps = true;
         t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -2544,6 +2866,9 @@
       };
       var sidewalkMat = null;
       var concreteBlockMat = null;
+      var cityFloorMat = null;
+      var curbMat = null;
+      var curbPaintMat = null;
       if (texLoader) {
         var swMap = loadGroundTex('/assets/city/american-sidewalk_color.jpg', true, [1, 1]);
         var swNorm = loadGroundTex('/assets/city/american-sidewalk_normal.jpg', false, [1, 1]);
@@ -2552,68 +2877,146 @@
           name: 'sidewalk_pbr',
           map: swMap,
           normalMap: swNorm,
-          normalScale: new THREE.Vector2(0.28, 0.28),
+          normalScale: new THREE.Vector2(0.42, 0.42),
           roughnessMap: swRough,
           roughness: 1.0,
           metalness: 0.0,
           envMapIntensity: 0.30,
-          color: new THREE.Color().setRGB(1.42, 1.32, 1.24),
+          color: new THREE.Color().setRGB(1.40, 1.32, 1.24),
         });
-        sidewalkMat.customProgramCacheKey = function () { return 'sidewalk-pbr-v1'; };
+        sidewalkMat.customProgramCacheKey = function () { return 'sidewalk-pbr-v2'; };
         sidewalkMat.onBeforeCompile = function (shader) {
-          shader.fragmentShader = shader.fragmentShader.replace(
-            '#include <roughnessmap_fragment>',
-            '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.80, 0.96, roughnessFactor);\n'
-          );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <roughnessmap_fragment>',
+              '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.78, 0.96, roughnessFactor);\n'
+            )
+            .replace(
+              '#include <map_fragment>',
+              '#include <map_fragment>\n{ float swL = dot(diffuseColor.rgb, vec3(0.299,0.587,0.114)); diffuseColor.rgb = clamp(mix(vec3(swL), diffuseColor.rgb, 1.08), 0.0, 1.0); }\n'
+            );
         };
 
-        var cbMap = loadGroundTex('/assets/city/concrete048_2k_color.jpg', true, [0.5, 0.5]);
-        var cbNorm = loadGroundTex('/assets/city/concrete048_2k_normalgl.jpg', false, [0.5, 0.5]);
-        var cbRough = loadGroundTex('/assets/city/concrete048_2k_roughness.jpg', false, [0.5, 0.5]);
+        var cbMap = loadGroundTex('/assets/city/concrete048_2k_color.jpg', true, [1.0, 1.0]);
+        var cbNorm = loadGroundTex('/assets/city/concrete048_2k_normalgl.jpg', false, [1.0, 1.0]);
+        var cbRough = loadGroundTex('/assets/city/concrete048_2k_roughness.jpg', false, [1.0, 1.0]);
         concreteBlockMat = new THREE.MeshStandardMaterial({
           name: 'block_concrete_pbr',
           map: cbMap,
           normalMap: cbNorm,
-          normalScale: new THREE.Vector2(0.20, 0.20),
+          normalScale: new THREE.Vector2(0.44, 0.44),
           roughnessMap: cbRough,
           roughness: 1.0,
           metalness: 0.0,
           envMapIntensity: 0.28,
-          color: new THREE.Color().setRGB(0.92, 0.88, 0.84),
+          color: new THREE.Color().setRGB(0.95, 0.90, 0.85),
         });
-        concreteBlockMat.customProgramCacheKey = function () { return 'block-concrete-pbr-v1'; };
+        concreteBlockMat.customProgramCacheKey = function () { return 'block-concrete-pbr-v2'; };
         concreteBlockMat.onBeforeCompile = function (shader) {
-          shader.fragmentShader = shader.fragmentShader.replace(
-            '#include <roughnessmap_fragment>',
-            '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.82, 0.96, roughnessFactor);\n'
-          );
+          shader.vertexShader =
+            'varying vec3 vBlkW;\n' +
+            shader.vertexShader.replace(
+              '#include <worldpos_vertex>',
+              '#include <worldpos_vertex>\nvBlkW=(modelMatrix*vec4(transformed,1.0)).xyz;\n'
+            );
+          shader.fragmentShader =
+            'varying vec3 vBlkW;\n' +
+            shader.fragmentShader
+              .replace(
+                '#include <map_fragment>',
+                '#include <map_fragment>\n' +
+                '{\n' +
+                '  float jtX = smoothstep(0.0, 0.055, abs(fract(vBlkW.x / 3.0) - 0.5) * 2.0);\n' +
+                '  float jtZ = smoothstep(0.0, 0.055, abs(fract(vBlkW.z / 3.0) - 0.5) * 2.0);\n' +
+                '  float slabSeam = mix(0.84, 1.0, min(jtX, jtZ));\n' +
+                '  float macVar = 0.90 + 0.14 * sin(vBlkW.x * 0.11 + vBlkW.z * 0.09) * cos(vBlkW.z * 0.13);\n' +
+                '  diffuseColor.rgb *= slabSeam * macVar;\n' +
+                '}\n'
+              )
+              .replace(
+                '#include <roughnessmap_fragment>',
+                '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.80, 0.96, roughnessFactor);\n'
+              );
         };
+
+        var cfMap = loadGroundTex('/assets/city/concrete048_2k_color.jpg', true, [1.6, 1.6]);
+        var cfNorm = loadGroundTex('/assets/city/concrete048_2k_normalgl.jpg', false, [1.6, 1.6]);
+        var cfRough = loadGroundTex('/assets/city/concrete048_2k_roughness.jpg', false, [1.6, 1.6]);
+        cityFloorMat = new THREE.MeshStandardMaterial({
+          name: 'city_floor_pbr',
+          map: cfMap,
+          normalMap: cfNorm,
+          normalScale: new THREE.Vector2(0.36, 0.36),
+          roughnessMap: cfRough,
+          roughness: 1.0,
+          metalness: 0.0,
+          envMapIntensity: 0.25,
+          color: new THREE.Color().setRGB(0.80, 0.76, 0.73),
+          polygonOffset: true,
+          polygonOffsetFactor: 2,
+          polygonOffsetUnits: 2,
+        });
+
+        curbMat = new THREE.MeshStandardMaterial({
+          name: 'curb_pbr',
+          map: cbMap,
+          normalMap: cbNorm,
+          normalScale: new THREE.Vector2(0.24, 0.24),
+          roughnessMap: cbRough,
+          roughness: 0.88,
+          metalness: 0.0,
+          color: new THREE.Color(0xc8c4be),
+        });
+        curbPaintMat = new THREE.MeshStandardMaterial({
+          name: 'curb_paint_pbr',
+          map: cbMap,
+          normalMap: cbNorm,
+          normalScale: new THREE.Vector2(0.22, 0.22),
+          roughnessMap: cbRough,
+          roughness: 0.78,
+          metalness: 0.0,
+          color: new THREE.Color(0xd0d4d4),
+        });
       }
 
       groundGroup.traverse(function (obj) {
         if (!obj.isMesh) return;
         var gName = obj.name || '';
         if (gName === 'City floor') {
+          if (cityFloorMat) obj.material = cityFloorMat;
           obj.castShadow = false;
           obj.receiveShadow = false;
           obj.userData.__shadowLocked = true;
           obj.layers.set(3);
           stats.reflCulled++;
-        } else if (/^Curb/.test(gName)) {
+        } else if (gName === 'Curb (painted)') {
+          if (curbPaintMat) obj.material = curbPaintMat;
           if (obj.castShadow) stats.shadowCulled++;
           obj.castShadow = false;
+          obj.receiveShadow = true;
+          obj.userData.__shadowLocked = true;
+        } else if (/^Curb/.test(gName)) {
+          if (curbMat) obj.material = curbMat;
+          if (obj.castShadow) stats.shadowCulled++;
+          obj.castShadow = false;
+          obj.receiveShadow = true;
           obj.userData.__shadowLocked = true;
         } else if (gName === 'Sidewalk (plaza side)' && sidewalkMat) {
           obj.material = sidewalkMat;
+          obj.receiveShadow = true;
         } else if ((gName === 'Sidewalk / lot (far side)' || gName === 'West block' || gName === 'North block') && concreteBlockMat) {
           obj.material = concreteBlockMat;
+          obj.receiveShadow = true;
         } else if (gName === 'Plaza paving' && obj.material) {
           obj.material.aoMap = null;
           obj.material.aoMapIntensity = 0;
-          if (obj.material.normalScale && obj.material.normalScale.set) obj.material.normalScale.set(0.32, 0.32);
+          if (obj.material.normalScale && obj.material.normalScale.set) obj.material.normalScale.set(0.36, 0.36);
           obj.material.envMapIntensity = 0.34;
+          obj.receiveShadow = true;
           applyAnisotropyToMat(THREE, obj.material, groundAniso);
           obj.material.needsUpdate = true;
+        } else if (/asphalt|Street [ABC]/i.test(gName)) {
+          obj.receiveShadow = true;
         }
       });
       freezeStaticTransforms(groundGroup);
@@ -2636,6 +3039,7 @@
           }
         }
       }
+      addVehicleLights(THREE, api.scene);
     }
 
     window.__SKY_CASTERS_DIRTY__ = true;
@@ -2675,11 +3079,11 @@
       }
     }
 
-    // Async replace all City trees with prefetched Meadow opaque 3D trees, then bake world reflections once and reveal all at once
-    applyMeadowTrees(THREE, api, api.scene, api.registry).then(function () {
-      bakeVehicleWorldReflections(THREE, api, vehSharedMats);
-      revealCityScene();
-    }, function () {
+    // Async replace all City trees + procedural Street Walls background buildings in parallel, then bake world reflections once and reveal all at once
+    Promise.all([
+      applyMeadowTrees(THREE, api, api.scene, api.registry).catch(function () { return false; }),
+      applyBuildingPacks(THREE, api, api.scene).catch(function () { return false; }),
+    ]).then(function () {
       bakeVehicleWorldReflections(THREE, api, vehSharedMats);
       revealCityScene();
     });
@@ -2696,11 +3100,464 @@
     return true;
   }
 
+  var _carLightTexCache = null;
+
+  function getCarLightTextures(THREE) {
+    if (_carLightTexCache) return _carLightTexCache;
+
+    function makeCanvasTex(w, h, drawFn) {
+      var c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      var ctx = c.getContext('2d');
+      drawFn(ctx, w, h);
+      var tex = new THREE.CanvasTexture(c);
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    var haloTex = makeCanvasTex(128, 128, function (ctx, w, h) {
+      var g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      g.addColorStop(0.0, 'rgba(255,252,240,1.0)');
+      g.addColorStop(0.18, 'rgba(255,232,185,0.82)');
+      g.addColorStop(0.45, 'rgba(255,195,120,0.26)');
+      g.addColorStop(0.75, 'rgba(255,170,85,0.06)');
+      g.addColorStop(1.0, 'rgba(255,160,70,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    });
+
+    var poolTex = makeCanvasTex(256, 128, function (ctx, w, h) {
+      var g = ctx.createRadialGradient(w * 0.22, h * 0.5, 4, w * 0.42, h * 0.5, w * 0.58);
+      g.addColorStop(0.0, 'rgba(255,236,196,0.92)');
+      g.addColorStop(0.28, 'rgba(255,212,150,0.52)');
+      g.addColorStop(0.65, 'rgba(255,186,112,0.14)');
+      g.addColorStop(1.0, 'rgba(255,170,90,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      // Softly feather vertical edges so pool never clips into a hard rectangle
+      ctx.globalCompositeOperation = 'destination-in';
+      var vy = ctx.createLinearGradient(0, 0, 0, h);
+      vy.addColorStop(0.0, 'rgba(0,0,0,0)');
+      vy.addColorStop(0.22, 'rgba(0,0,0,1)');
+      vy.addColorStop(0.78, 'rgba(0,0,0,1)');
+      vy.addColorStop(1.0, 'rgba(0,0,0,0)');
+      ctx.fillStyle = vy;
+      ctx.fillRect(0, 0, w, h);
+    });
+
+    var beamTex = makeCanvasTex(256, 128, function (ctx, w, h) {
+      var gx = ctx.createLinearGradient(0, 0, w, 0);
+      gx.addColorStop(0.0, 'rgba(255,242,208,0.88)');
+      gx.addColorStop(0.18, 'rgba(255,222,168,0.48)');
+      gx.addColorStop(0.55, 'rgba(255,198,132,0.16)');
+      gx.addColorStop(1.0, 'rgba(255,180,105,0.0)');
+      ctx.fillStyle = gx;
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'destination-in';
+      var vy = ctx.createLinearGradient(0, 0, 0, h);
+      vy.addColorStop(0.0, 'rgba(0,0,0,0)');
+      vy.addColorStop(0.32, 'rgba(0,0,0,0.85)');
+      vy.addColorStop(0.5, 'rgba(0,0,0,1)');
+      vy.addColorStop(0.68, 'rgba(0,0,0,0.85)');
+      vy.addColorStop(1.0, 'rgba(0,0,0,0)');
+      ctx.fillStyle = vy;
+      ctx.fillRect(0, 0, w, h);
+    });
+
+    var interiorTex = makeCanvasTex(128, 128, function (ctx, w, h) {
+      var g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      g.addColorStop(0.0, 'rgba(255,232,182,0.95)');
+      g.addColorStop(0.32, 'rgba(255,200,128,0.48)');
+      g.addColorStop(0.68, 'rgba(255,172,92,0.12)');
+      g.addColorStop(1.0, 'rgba(255,155,75,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    });
+
+    _carLightTexCache = { halo: haloTex, pool: poolTex, beam: beamTex, interior: interiorTex };
+    return _carLightTexCache;
+  }
+
+  function addStreetLightGlows(THREE, scene, bulbPositions) {
+    if (!THREE || !scene || !bulbPositions || !bulbPositions.length) return 0;
+    var prev = scene.getObjectByName('__street_lamp_glows');
+    if (prev && prev.parent) prev.parent.remove(prev);
+
+    var tex = getCarLightTextures(THREE);
+    var noopRaycast = function () {};
+    var root = new THREE.Group();
+    root.name = '__street_lamp_glows';
+    root.userData.__shadowLocked = true;
+
+    // Single Points draw call for all street-lamp cobra-head bulb halos across the entire city
+    var posArr = new Float32Array(bulbPositions.length * 3);
+    for (var i = 0; i < bulbPositions.length; i++) {
+      posArr[i * 3] = bulbPositions[i].x;
+      posArr[i * 3 + 1] = bulbPositions[i].y - 0.08;
+      posArr[i * 3 + 2] = bulbPositions[i].z;
+    }
+    var ptGeo = new THREE.BufferGeometry();
+    ptGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    var ptMat = new THREE.PointsMaterial({
+      map: tex.halo,
+      color: 0xffd28e,
+      size: 2.35,
+      sizeAttenuation: true,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      depthTest: true,
+      toneMapped: false,
+    });
+    var pts = new THREE.Points(ptGeo, ptMat);
+    pts.name = '__street_lamp_halos';
+    pts.userData.__shadowLocked = true;
+    pts.frustumCulled = false;
+    pts.raycast = noopRaycast;
+    root.add(pts);
+
+    // Single InstancedMesh draw call for warm ground pools under nearby street lamps
+    var poolPositions = [];
+    for (var j = 0; j < bulbPositions.length; j++) {
+      var bp = bulbPositions[j];
+      if (distXZ(bp.x, bp.z, -2, 2) <= 95) {
+        poolPositions.push(bp);
+      }
+    }
+    if (poolPositions.length > 0) {
+      var lampPoolGeo = new THREE.PlaneGeometry(11.5, 11.5);
+      lampPoolGeo.rotateX(-Math.PI / 2);
+      var lampPoolMat = new THREE.MeshBasicMaterial({
+        map: tex.interior,
+        color: 0xffca7a,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      var poolInst = new THREE.InstancedMesh(lampPoolGeo, lampPoolMat, poolPositions.length);
+      poolInst.name = '__street_lamp_pools';
+      poolInst.castShadow = false;
+      poolInst.receiveShadow = false;
+      poolInst.userData.__shadowLocked = true;
+      poolInst.raycast = noopRaycast;
+      var m4 = new THREE.Matrix4();
+      for (var k = 0; k < poolPositions.length; k++) {
+        var pp = poolPositions[k];
+        m4.makeTranslation(pp.x, 0.024, pp.z);
+        poolInst.setMatrixAt(k, m4);
+      }
+      poolInst.instanceMatrix.needsUpdate = true;
+      poolInst.computeBoundingSphere();
+      root.add(poolInst);
+    }
+
+    scene.add(root);
+    if (window.console && console.info) {
+      console.info('[SkyCityOpt] Turned on ' + bulbPositions.length + ' street lights (' + poolPositions.length + ' ground pools, 0 PointLights).');
+    }
+    return bulbPositions.length;
+  }
+
+  function findCarHeadlightClusterCenters(THREE, car, fx, matRegex, frontFrac, yOffsetFrac, zInsetFrac, box, size, center) {
+    var leftSum = new THREE.Vector3();
+    var rightSum = new THREE.Vector3();
+    var leftCount = 0;
+    var rightCount = 0;
+    var leftFront = fx > 0 ? -Infinity : Infinity;
+    var rightFront = fx > 0 ? -Infinity : Infinity;
+    var v = new THREE.Vector3();
+
+    car.traverse(function (obj) {
+      if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes || !obj.geometry.attributes.position) return;
+      var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      var matched = false;
+      for (var mi = 0; mi < mats.length; mi++) {
+        if (mats[mi] && matRegex.test(mats[mi].name || '')) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched && !matRegex.test(obj.name || '')) return;
+
+      var pos = obj.geometry.attributes.position;
+      var step = Math.max(1, Math.floor(pos.count / 1200));
+      for (var pi = 0; pi < pos.count; pi += step) {
+        v.fromBufferAttribute(pos, pi).applyMatrix4(obj.matrixWorld);
+        if ((v.x - center.x) * fx < size.x * frontFrac) continue;
+        if (v.z < center.z) {
+          leftSum.add(v);
+          leftCount++;
+          if (fx > 0 ? v.x > leftFront : v.x < leftFront) leftFront = v.x;
+        } else {
+          rightSum.add(v);
+          rightCount++;
+          if (fx > 0 ? v.x > rightFront : v.x < rightFront) rightFront = v.x;
+        }
+      }
+    });
+
+    if (leftCount === 0 || rightCount === 0) return null;
+    leftSum.divideScalar(leftCount);
+    rightSum.divideScalar(rightCount);
+
+    var yShift = (yOffsetFrac || 0) * size.y;
+    var zInset = zInsetFrac || 1.0;
+    return [
+      new THREE.Vector3(leftFront, leftSum.y + yShift, center.z + (leftSum.z - center.z) * zInset),
+      new THREE.Vector3(rightFront, rightSum.y + yShift, center.z + (rightSum.z - center.z) * zInset),
+    ];
+  }
+
+  function addVehicleLights(THREE, scene) {
+    if (!THREE || !scene) return 0;
+    var vehGrp = scene.getObjectByName('Vehicles');
+    if (!vehGrp) return 0;
+
+    var prev = scene.getObjectByName('__hero_vehicle_lights');
+    if (prev && prev.parent) prev.parent.remove(prev);
+
+    var lightRoot = new THREE.Group();
+    lightRoot.name = '__hero_vehicle_lights';
+    lightRoot.userData.__shadowLocked = true;
+
+    var tex = getCarLightTextures(THREE);
+    var noopRaycast = function () {};
+    var raycaster = new THREE.Raycaster();
+    var rayOrigin = new THREE.Vector3();
+    var rayDir = new THREE.Vector3();
+    var rayNrm = new THREE.Vector3();
+    var normalMat = new THREE.Matrix3();
+
+    // Verified world-space front direction + exact geometry/housing hints for all four hero parked vehicles
+    var HERO_SPECS = [
+      {
+        name: 'WD van', frontX: 1,
+        primaryMatRe: /cgphong8sg1|trafficlightglass.*phong8/i, primaryYOff: 0.0, primaryZInset: 0.96,
+        fallbackMatRe: /orange_glass/i, fallbackYOff: 0.095, fallbackZInset: 0.94,
+        rayYFrac: 0.50, rayZFrac: 0.34,
+        coreS: 0.28, haloS: 0.72, domeXFrac: 0.18, domeYFrac: 0.71, domeS: 0.98, poolLen: 6.4, poolW: 3.3,
+      },
+      {
+        name: 'Dark sedan', frontX: 1,
+        primaryMatRe: /right_front_light|detal_right|pered far/i, primaryYOff: 0.0, primaryZInset: 0.98,
+        rayYFrac: 0.45, rayZFrac: 0.35,
+        coreS: 0.24, haloS: 0.62, domeXFrac: 0.04, domeYFrac: 0.66, domeS: 0.84, poolLen: 5.8, poolW: 3.0,
+      },
+      {
+        name: 'Silver SUV', frontX: -1,
+        primaryMatRe: null,
+        rayYFrac: 0.495, rayZFrac: 0.345,
+        coreS: 0.25, haloS: 0.66, domeXFrac: 0.05, domeYFrac: 0.71, domeS: 0.92, poolLen: 6.0, poolW: 3.2,
+      },
+      {
+        name: 'Silver pickup', frontX: -1,
+        primaryMatRe: /front_headlights/i, primaryYOff: 0.0, primaryZInset: 0.98,
+        rayYFrac: 0.49, rayZFrac: 0.35,
+        coreS: 0.26, haloS: 0.68, domeXFrac: 0.08, domeYFrac: 0.71, domeS: 0.86, poolLen: 6.2, poolW: 3.2,
+      },
+    ];
+
+    var coreMatShared = null;
+    var count = 0;
+    var box = new THREE.Box3();
+    var size = new THREE.Vector3();
+    var center = new THREE.Vector3();
+    var poolTransforms = [];
+
+    for (var i = 0; i < HERO_SPECS.length; i++) {
+      var spec = HERO_SPECS[i];
+      var car = vehGrp.getObjectByName(spec.name);
+      if (!car) continue;
+      car.updateMatrixWorld(true);
+      box.setFromObject(car);
+      if (box.isEmpty()) continue;
+      box.getSize(size);
+      box.getCenter(center);
+
+      var fx = spec.frontX;
+      var frontEdge = fx > 0 ? box.max.x : box.min.x;
+
+      // Collect car body meshes once for surface-snapping raycasts
+      var carMeshes = [];
+      car.traverse(function (m) {
+        if (m.isMesh && m.visible && m.geometry) carMeshes.push(m);
+      });
+
+      // Locate exact left/right headlight centers from GLB headlight meshes when available
+      var lampPts = null;
+      if (spec.primaryMatRe) {
+        lampPts = findCarHeadlightClusterCenters(THREE, car, fx, spec.primaryMatRe, 0.26, spec.primaryYOff, spec.primaryZInset, box, size, center);
+      }
+      if (!lampPts && spec.fallbackMatRe) {
+        lampPts = findCarHeadlightClusterCenters(THREE, car, fx, spec.fallbackMatRe, 0.26, spec.fallbackYOff, spec.fallbackZInset, box, size, center);
+      }
+      if (!lampPts) {
+        var fy = box.min.y + size.y * spec.rayYFrac;
+        var fz = size.z * spec.rayZFrac;
+        lampPts = [
+          new THREE.Vector3(frontEdge, fy, center.z - fz),
+          new THREE.Vector3(frontEdge, fy, center.z + fz),
+        ];
+      }
+
+      // Snap every headlight flush onto the car's actual surface along (-fx, 0, 0) so nothing ever floats
+      var carLightGrp = new THREE.Group();
+      carLightGrp.name = '__lights_' + spec.name.replace(/\s+/g, '_');
+
+      for (var li = 0; li < lampPts.length; li++) {
+        var lp = lampPts[li];
+        var hitPos = lp.clone();
+        if (carMeshes.length > 0) {
+          rayOrigin.set(frontEdge + fx * 0.45, lp.y, lp.z);
+          rayDir.set(-fx, 0, 0);
+          raycaster.set(rayOrigin, rayDir);
+          raycaster.near = 0.0;
+          raycaster.far = Math.max(1.2, size.x * 0.45);
+          var hits = raycaster.intersectObjects(carMeshes, false);
+          var bestHit = null;
+          for (var hi = 0; hi < hits.length; hi++) {
+            var h = hits[hi];
+            if (!h.face) { bestHit = h; break; }
+            normalMat.getNormalMatrix(h.object.matrixWorld);
+            rayNrm.copy(h.face.normal).applyMatrix3(normalMat).normalize();
+            if (rayNrm.x * fx > 0.2) { bestHit = h; break; }
+          }
+          if (!bestHit && hits.length > 0) bestHit = hits[0];
+          if (bestHit) {
+            hitPos.copy(bestHit.point);
+          }
+        }
+        // Keep tightly seated flush on the lens surface (1.2cm proud for clean depthTest without floating)
+        hitPos.x += fx * 0.014;
+
+        if (!coreMatShared) {
+          coreMatShared = new THREE.SpriteMaterial({
+            map: tex.halo,
+            color: 0xfff5de,
+            blending: THREE.AdditiveBlending,
+            transparent: true,
+            opacity: 0.96,
+            depthWrite: false,
+            depthTest: true,
+            toneMapped: false,
+          });
+        }
+        var core = new THREE.Sprite(coreMatShared);
+        core.position.copy(hitPos);
+        core.scale.set(spec.coreS, spec.coreS * 0.72, 1);
+        core.userData.__shadowLocked = true;
+        core.raycast = noopRaycast;
+        carLightGrp.add(core);
+
+        var haloMat = new THREE.SpriteMaterial({
+          map: tex.halo,
+          color: 0xffd99c,
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          opacity: 0.56,
+          depthWrite: false,
+          depthTest: true,
+          toneMapped: false,
+        });
+        var halo = new THREE.Sprite(haloMat);
+        halo.position.set(hitPos.x + fx * 0.025, hitPos.y, hitPos.z);
+        halo.scale.set(spec.haloS, spec.haloS * 0.68, 1);
+        halo.userData.__shadowLocked = true;
+        halo.raycast = noopRaycast;
+        carLightGrp.add(halo);
+      }
+
+      // Queue road light pool matrix (all 4 rendered in ONE InstancedMesh draw call)
+      poolTransforms.push({
+        x: frontEdge + fx * (spec.poolLen * 0.46),
+        y: 0.028,
+        z: center.z,
+        rotY: fx > 0 ? 0 : Math.PI,
+        sx: spec.poolLen,
+        sz: spec.poolW,
+      });
+
+      // Soft warm interior cabin glow sprite (zero PointLight cost; paired with emissive interior materials)
+      var domeX = center.x + fx * size.x * spec.domeXFrac;
+      var domeY = box.min.y + size.y * spec.domeYFrac;
+      var intMat = new THREE.SpriteMaterial({
+        map: tex.interior,
+        color: 0xffcf85,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      });
+      var intSprite = new THREE.Sprite(intMat);
+      intSprite.position.set(domeX, domeY - 0.04, center.z);
+      intSprite.scale.set(spec.domeS * 1.25, spec.domeS * 0.70, 1);
+      intSprite.userData.__shadowLocked = true;
+      intSprite.raycast = noopRaycast;
+      carLightGrp.add(intSprite);
+
+      lightRoot.add(carLightGrp);
+      count++;
+    }
+
+    // Single InstancedMesh for all 4 hero car asphalt headlight pools (zero PointLights, zero beam sheets)
+    if (poolTransforms.length > 0) {
+      var poolGeo = new THREE.PlaneGeometry(1, 1);
+      poolGeo.rotateX(-Math.PI / 2);
+      var poolMat = new THREE.MeshBasicMaterial({
+        map: tex.pool,
+        color: 0xffe0ad,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.40,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      var poolInst = new THREE.InstancedMesh(poolGeo, poolMat, poolTransforms.length);
+      poolInst.name = '__hero_headlight_pools';
+      poolInst.castShadow = false;
+      poolInst.receiveShadow = false;
+      poolInst.userData.__shadowLocked = true;
+      poolInst.raycast = noopRaycast;
+      var pm4 = new THREE.Matrix4();
+      var pPos = new THREE.Vector3();
+      var pQuat = new THREE.Quaternion();
+      var pScale = new THREE.Vector3();
+      var yAxis = new THREE.Vector3(0, 1, 0);
+      for (var pi = 0; pi < poolTransforms.length; pi++) {
+        var pt = poolTransforms[pi];
+        pPos.set(pt.x, pt.y, pt.z);
+        pQuat.setFromAxisAngle(yAxis, pt.rotY);
+        pScale.set(pt.sx, 1, pt.sz);
+        pm4.compose(pPos, pQuat, pScale);
+        poolInst.setMatrixAt(pi, pm4);
+      }
+      poolInst.instanceMatrix.needsUpdate = true;
+      poolInst.computeBoundingSphere();
+      lightRoot.add(poolInst);
+    }
+
+    scene.add(lightRoot);
+    if (window.console && console.info) {
+      console.info('[SkyCityOpt] Attached flush headlights & cabin glow on ' + count + ' hero vehicles (0 PointLights).');
+    }
+    return count;
+  }
+
   var poll = setInterval(function () {
     try {
-      // Kick off Meadow tree downloads immediately in parallel with showcase assets
+      // Kick off Meadow tree & building-pack downloads immediately in parallel with showcase assets
       if (window.__SHOWCASE__ && typeof window.__SHOWCASE__.loadExternalGlb === 'function') {
         prefetchMeadowTrees(window.__SHOWCASE__);
+        prefetchBuildingPacks(window.__SHOWCASE__);
       }
       if (optimizeCity()) clearInterval(poll);
     } catch (e) {
