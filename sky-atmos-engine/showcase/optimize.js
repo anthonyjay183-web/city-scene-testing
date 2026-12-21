@@ -1442,16 +1442,12 @@
     return geom;
   }
 
+  var TREE_ANIMATE_URL = '/showcase/assets/tree_animate.glb';
   var MEADOW_TREE_TYPES = [
     {
-      id: 'island_tree_01',
-      url: '/assets/trees/island_tree_01.glb',
-      lodUrl: '/assets/trees/island_tree_01_lod.glb',
-    },
-    {
-      id: 'island_tree_02',
-      url: '/assets/trees/island_tree_02.glb',
-      lodUrl: '/assets/trees/island_tree_02_lod.glb',
+      id: 'tree_animate',
+      url: TREE_ANIMATE_URL,
+      lodUrl: TREE_ANIMATE_URL,
     },
   ];
   var capturedTreeSlots = null;
@@ -1462,8 +1458,10 @@
     if (_meadowTreesPromise) return _meadowTreesPromise;
     if (!api || typeof api.loadExternalGlb !== 'function') return null;
     var urls = [];
+    var seen = {};
     MEADOW_TREE_TYPES.forEach(function (t) {
-      urls.push(t.url, t.lodUrl);
+      if (t.url && !seen[t.url]) { seen[t.url] = true; urls.push(t.url); }
+      if (t.lodUrl && !seen[t.lodUrl]) { seen[t.lodUrl] = true; urls.push(t.lodUrl); }
     });
     _meadowTreesPromise = Promise.all(
       urls.map(function (u) {
@@ -1535,111 +1533,45 @@
     }
   }
 
-  // Ported from Meadow (assets/app.js): leaf JPEGs sit on a black background with no alpha,
-  // so hardware mipmaps average green leaves toward black and make far trees look bare/stippled.
-  // Flood-filling background pixels with nearest leaf green keeps mipmaps lush green-on-green.
-  var __skyLeafDilateCache = typeof WeakMap === 'function' ? new WeakMap() : null;
-  function dilateLeafTexture(THREE, tex, maxAniso) {
-    try {
-      if (!tex || !tex.image) return tex;
-      var img = tex.image;
-      var w = img.width, h = img.height;
-      if (!w || !h || w > 2048 || h > 2048) return tex;
-      if (__skyLeafDilateCache && __skyLeafDilateCache.has(img)) {
-        return __skyLeafDilateCache.get(img);
-      }
-      var cv = document.createElement('canvas');
-      cv.width = w;
-      cv.height = h;
-      var ctx = cv.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return tex;
-      ctx.drawImage(img, 0, 0);
-      var id = ctx.getImageData(0, 0, w, h);
-      var px = id.data;
-      var n = w * h;
-      var known = new Uint8Array(n);
-      var queue = new Int32Array(n);
-      var qh = 0, qt = 0, knownCount = 0;
-      for (var i = 0; i < n; i++) {
-        var o = i * 4;
-        if (px[o + 3] > 20 && Math.max(px[o], px[o + 1], px[o + 2]) > 24) {
-          known[i] = 1;
-          queue[qt++] = i;
-          knownCount++;
-        }
-      }
-      if (knownCount < n * 0.02 || knownCount > n * 0.96) return tex;
-      while (qh < qt) {
-        var cur = queue[qh++];
-        var cx = cur % w;
-        var cy = (cur / w) | 0;
-        var co = cur * 4;
-        if (cx > 0 && !known[cur - 1]) {
-          known[cur - 1] = 1;
-          queue[qt++] = cur - 1;
-          var nl = (cur - 1) * 4;
-          px[nl] = px[co]; px[nl + 1] = px[co + 1]; px[nl + 2] = px[co + 2];
-        }
-        if (cx < w - 1 && !known[cur + 1]) {
-          known[cur + 1] = 1;
-          queue[qt++] = cur + 1;
-          var nr = (cur + 1) * 4;
-          px[nr] = px[co]; px[nr + 1] = px[co + 1]; px[nr + 2] = px[co + 2];
-        }
-        if (cy > 0 && !known[cur - w]) {
-          known[cur - w] = 1;
-          queue[qt++] = cur - w;
-          var nu = (cur - w) * 4;
-          px[nu] = px[co]; px[nu + 1] = px[co + 1]; px[nu + 2] = px[co + 2];
-        }
-        if (cy < h - 1 && !known[cur + w]) {
-          known[cur + w] = 1;
-          queue[qt++] = cur + w;
-          var nd = (cur + w) * 4;
-          px[nd] = px[co]; px[nd + 1] = px[co + 1]; px[nd + 2] = px[co + 2];
-        }
-      }
-      ctx.putImageData(id, 0, 0);
-      var out = new THREE.CanvasTexture(cv);
-      out.colorSpace = tex.colorSpace !== undefined ? tex.colorSpace : THREE.SRGBColorSpace;
-      out.wrapS = tex.wrapS;
-      out.wrapT = tex.wrapT;
-      out.flipY = tex.flipY;
-      out.generateMipmaps = true;
-      out.minFilter = THREE.LinearMipmapLinearFilter;
-      out.magFilter = THREE.LinearFilter;
-      if (maxAniso > 1) out.anisotropy = maxAniso;
-      if (tex.repeat && out.repeat) out.repeat.copy(tex.repeat);
-      if (tex.offset && out.offset) out.offset.copy(tex.offset);
-      out.needsUpdate = true;
-      if (__skyLeafDilateCache) __skyLeafDilateCache.set(img, out);
-      return out;
-    } catch (e) {
-      return tex;
-    }
-  }
-
-  function applyMeadowLeafShader(THREE, mat, api) {
+  function applyMeadowLeafShader(THREE, mat, api, opts) {
     if (!mat || (mat.userData && mat.userData.__meadowLeafStyled)) return;
     mat.userData = mat.userData || {};
     mat.userData.__meadowLeafStyled = true;
+    opts = opts || {};
     var sunVec = (api && api.graphics && api.graphics.sunDir) ? api.graphics.sunDir : new THREE.Vector3(-0.79, 0.18, -0.58).normalize();
-    mat.customProgramCacheKey = function () { return 'city-meadow-leaf-sunset-v1'; };
+    var windTimeUniform = opts.windTime || { value: 0 };
+    var windAmp = typeof opts.windAmp === 'number' ? opts.windAmp : 0;
+    mat.customProgramCacheKey = function () { return 'city-meadow-leaf-sunset-v3'; };
     mat.onBeforeCompile = function (shader) {
       shader.uniforms.uLeafSunDir = { value: sunVec };
+      shader.uniforms.uLeafTime = windTimeUniform;
+      shader.uniforms.uLeafWindAmp = { value: windAmp };
       shader.vertexShader =
+        'uniform float uLeafTime;\n' +
+        'uniform float uLeafWindAmp;\n' +
         'varying vec3 vCityLeafWP;\n' +
         'varying vec3 vCityLeafWN;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           '#include <begin_vertex>\n' +
           '#ifdef USE_INSTANCING\n' +
-          '  vec4 clWP = modelMatrix * instanceMatrix * vec4(transformed, 1.0);\n' +
+          '  mat4 clInstM = modelMatrix * instanceMatrix;\n' +
+          '  vec4 clWP = clInstM * vec4(transformed, 1.0);\n' +
+          '  float clInvSc = 1.0 / max(length(clInstM[0].xyz), 0.001);\n' +
           '  vCityLeafWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);\n' +
           '#else\n' +
           '  vec4 clWP = modelMatrix * vec4(transformed, 1.0);\n' +
+          '  float clInvSc = 1.0 / max(length(modelMatrix[0].xyz), 0.001);\n' +
           '  vCityLeafWN = normalize(mat3(modelMatrix) * normal);\n' +
           '#endif\n' +
+          'if (uLeafWindAmp > 0.0001) {\n' +
+          '  float clH = smoothstep(2.2, 8.5, clWP.y);\n' +
+          '  float clPh = uLeafTime * 1.45 + clWP.x * 0.42 + clWP.z * 0.37;\n' +
+          '  float clGust = sin(clPh) + 0.45 * sin(clPh * 2.13 + clWP.y * 0.6);\n' +
+          '  vec3 clSway = vec3(clGust * 0.032, sin(clPh * 1.7 + 0.8) * 0.012, cos(clPh * 0.9) * 0.022) * (uLeafWindAmp * clH);\n' +
+          '  transformed += clSway * clInvSc;\n' +
+          '  clWP.xyz += clSway;\n' +
+          '}\n' +
           'vCityLeafWP = clWP.xyz;\n'
         );
       shader.fragmentShader =
@@ -1650,12 +1582,18 @@
           .replace(
             '#include <color_fragment>',
             '#include <color_fragment>\n' +
-            'diffuseColor.rgb = pow(clamp(diffuseColor.rgb, 0.0, 1.0), vec3(1.10)) * 1.48;\n' +
+            'diffuseColor.rgb = pow(clamp(diffuseColor.rgb, 0.0, 1.0), vec3(1.18)) * 1.04;\n' +
             'float clLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));\n' +
-            'diffuseColor.rgb = clamp(mix(vec3(clLuma), diffuseColor.rgb, 1.38) * vec3(0.94, 1.12, 0.66), 0.0, 1.0);\n' +
+            'diffuseColor.rgb = clamp(mix(vec3(clLuma), diffuseColor.rgb, 1.24) * vec3(0.68, 0.96, 0.60), 0.0, 1.0);\n' +
+            'float clCluster = sin(vCityLeafWP.x * 1.9 + sin(vCityLeafWP.z * 1.3) * 1.4) * 0.5 +\n' +
+            '  sin(vCityLeafWP.y * 2.3 + cos(vCityLeafWP.x * 1.5) * 1.2) * 0.3 +\n' +
+            '  cos(vCityLeafWP.z * 2.1 - vCityLeafWP.y * 1.1) * 0.2;\n' +
+            'float clClusterHue = sin(vCityLeafWP.z * 1.4 - vCityLeafWP.x * 1.7 + vCityLeafWP.y * 0.9);\n' +
+            'diffuseColor.rgb *= mix(0.86, 1.14, clCluster * 0.5 + 0.5);\n' +
+            'diffuseColor.rgb = clamp(diffuseColor.rgb * mix(vec3(0.94, 1.02, 1.04), vec3(1.06, 1.01, 0.92), clClusterHue * 0.5 + 0.5), 0.0, 1.0);\n' +
             'float clCamDist = length(cameraPosition - vCityLeafWP);\n' +
-            'diffuseColor.rgb = mix(diffuseColor.rgb, max(diffuseColor.rgb, vec3(0.085, 0.145, 0.055)), smoothstep(18.0, 85.0, clCamDist) * 0.72);\n' +
-            'if (!gl_FrontFacing) diffuseColor.rgb *= 0.88;\n'
+            'diffuseColor.rgb = mix(diffuseColor.rgb, max(diffuseColor.rgb, vec3(0.055, 0.105, 0.045)), smoothstep(18.0, 85.0, clCamDist) * 0.55);\n' +
+            'if (!gl_FrontFacing) diffuseColor.rgb *= 0.80;\n'
           )
           .replace(
             '#include <lights_fragment_end>',
@@ -1663,23 +1601,24 @@
             'vec3 clV = normalize(cameraPosition - vCityLeafWP);\n' +
             'vec3 clN = normalize(vCityLeafWN);\n' +
             'if (!gl_FrontFacing) clN = -clN;\n' +
-            'float clBack = pow(clamp(dot(clV, -uLeafSunDir), 0.0, 1.0), 2.2);\n' +
+            'float clBackRaw = clamp(dot(clV, -uLeafSunDir), 0.0, 1.0);\n' +
+            'float clBack = pow(clBackRaw, 3.2) * smoothstep(0.05, 0.35, clBackRaw);\n' +
             'float clRim = pow(1.0 - abs(dot(clV, clN)), 2.0);\n' +
             'float clHemi = clamp(clN.y * 0.5 + 0.5, 0.0, 1.0);\n' +
             'float clSunset = 1.0 - smoothstep(0.18, 0.48, uLeafSunDir.y);\n' +
-            'vec3 clSssCol = mix(vec3(0.55, 0.96, 0.22), vec3(1.15, 0.46, 0.18), clSunset);\n' +
-            'reflectedLight.directDiffuse += diffuseColor.rgb * clSssCol * (clBack * 0.58 + clRim * clBack * 0.52 + (gl_FrontFacing ? 0.0 : 0.14));\n' +
-            'vec3 clAmbLo = mix(vec3(0.22, 0.28, 0.14), vec3(0.26, 0.17, 0.19), clSunset);\n' +
-            'vec3 clAmbHi = mix(vec3(0.24, 0.34, 0.44), vec3(0.48, 0.25, 0.28), clSunset);\n' +
+            'vec3 clSssCol = mix(vec3(0.54, 0.90, 0.22), vec3(0.94, 0.78, 0.26), clSunset);\n' +
+            'reflectedLight.directDiffuse += diffuseColor.rgb * clSssCol * clBack * (0.42 + clRim * 0.36);\n' +
+            'vec3 clAmbLo = mix(vec3(0.14, 0.21, 0.13), vec3(0.11, 0.17, 0.14), clSunset);\n' +
+            'vec3 clAmbHi = mix(vec3(0.22, 0.32, 0.42), vec3(0.22, 0.28, 0.35), clSunset);\n' +
             'reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * mix(clAmbLo, clAmbHi, clHemi));\n' +
             'reflectedLight.directSpecular *= 0.16;\n'
           )
           .replace(
             '#include <opaque_fragment>',
             '{\n' +
-            '  float clAir = smoothstep(42.0, 170.0, length(cameraPosition - vCityLeafWP)) * 0.24;\n' +
+            '  float clAir = smoothstep(45.0, 175.0, length(cameraPosition - vCityLeafWP)) * 0.20;\n' +
             '  float clAirSun = 1.0 - smoothstep(0.18, 0.48, uLeafSunDir.y);\n' +
-            '  vec3 clAirCol = mix(vec3(0.46, 0.62, 0.80), vec3(0.56, 0.28, 0.28), clAirSun);\n' +
+            '  vec3 clAirCol = mix(vec3(0.46, 0.62, 0.80), vec3(0.32, 0.36, 0.44), clAirSun);\n' +
             '  outgoingLight = mix(outgoingLight, clAirCol, clAir);\n' +
             '}\n' +
             '#include <opaque_fragment>\n'
@@ -1688,92 +1627,110 @@
     mat.needsUpdate = true;
   }
 
-  function styleMeadowTreeScene(THREE, root, isNear, maxAniso, api) {
-    root.traverse(function (obj) {
-      if (!obj.isMesh) return;
-      var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      var mName = mats[0] && mats[0].name ? mats[0].name : '';
-      var isLeaves = /leaf|leaves/i.test(mName);
-      var isBranches = /branch/i.test(mName);
-      for (var i = 0; i < mats.length; i++) {
-        var mat = mats[i];
-        if (!mat) continue;
-        mat.transparent = false;
-        mat.alphaTest = 0;
-        mat.depthWrite = true;
-        mat.side = isLeaves ? THREE.DoubleSide : mat.side;
-        mat.envMapIntensity = isLeaves ? 0.55 : 0.42;
-        if (typeof mat.roughness === 'number') {
-          mat.roughness = Math.max(mat.roughness, isLeaves ? 0.78 : 0.90);
-        }
-        if (isLeaves && mat.map) {
-          mat.map = dilateLeafTexture(THREE, mat.map, maxAniso);
-          applyMeadowLeafShader(THREE, mat, api);
-        }
-        applyAnisotropyToMat(THREE, mat, maxAniso);
-        mat.needsUpdate = true;
-      }
-      if (isNear) {
-        // Opaque geometry leaves/branches/trunk cast crisp dappled leaf shadows onto ground & cars
-        obj.castShadow = true;
-        obj.receiveShadow = false;
-        obj.userData.__shadowLocked = false;
-      } else {
-        obj.castShadow = false;
-        obj.receiveShadow = false;
-        obj.userData.__shadowLocked = true;
-      }
-      if (!isNear || isLeaves) {
-        obj.layers.set(3);
-      } else {
-        obj.layers.set(0);
-      }
-    });
+  function prepareTreeGeometry(THREE, srcGeom, keepStep, keepTangent) {
+    var g = srcGeom.clone();
+    if (g.morphAttributes && Object.keys(g.morphAttributes).length) {
+      stats.treeMorphsStripped++;
+    }
+    g.morphAttributes = {};
+    g.morphTargetsRelative = false;
+    if (g.attributes) {
+      delete g.attributes.uv1;
+      delete g.attributes.uv2;
+      if (!keepTangent) delete g.attributes.tangent;
+    }
+    if (keepStep > 1) {
+      g = decimateTriangleIndices(THREE, g, keepStep);
+    }
+    return g;
   }
 
-  function addFillerLeafCrown(THREE, targetGroup, srcLod, specScale, maxAniso, api) {
-    if (!srcLod) return;
-    srcLod.updateMatrixWorld(true);
-    var lBox = new THREE.Box3();
-    var lCenter = new THREE.Vector3();
-    srcLod.traverse(function (m) {
-      if (!m.isMesh || !m.geometry) return;
-      var mats = Array.isArray(m.material) ? m.material : [m.material];
-      var mName = mats[0] && mats[0].name ? mats[0].name : '';
-      if (!/leaf|leaves/i.test(mName)) return;
-      lBox.setFromObject(m);
-      lBox.getCenter(lCenter);
-      var matClone = mats[0].clone();
-      matClone.transparent = false;
-      matClone.alphaTest = 0;
-      matClone.depthWrite = true;
-      matClone.side = THREE.DoubleSide;
-      matClone.roughness = 0.80;
-      matClone.envMapIntensity = 0.55;
-      if (matClone.map) {
-        matClone.map = dilateLeafTexture(THREE, matClone.map, maxAniso);
-        applyMeadowLeafShader(THREE, matClone, api);
+  function computeTreeBasePivot(THREE, root, box) {
+    var cutoffY = box.min.y + (box.max.y - box.min.y) * 0.04;
+    var sum = new THREE.Vector3();
+    var count = 0;
+    var v = new THREE.Vector3();
+    var invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    var localM = new THREE.Matrix4();
+    root.traverse(function (obj) {
+      if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes || !obj.geometry.attributes.position) return;
+      var pos = obj.geometry.attributes.position;
+      localM.multiplyMatrices(invRoot, obj.matrixWorld);
+      for (var i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(localM);
+        if (v.y <= cutoffY) {
+          sum.add(v);
+          count++;
+        }
       }
-      applyAnisotropyToMat(THREE, matClone, maxAniso);
-      // Single rotated low-poly leaf crown nestled around the real canopy center (keeps 30 FPS solid)
-      [
-        { rot: 2.15, sc: 0.94, dy: 0.04 },
-      ].forEach(function (cfg, idx) {
-        var fill = new THREE.Mesh(m.geometry, matClone);
-        fill.name = 'canopy_fill_' + idx;
-        var pivot = new THREE.Group();
-        pivot.position.set(lCenter.x * specScale, (lCenter.y + cfg.dy) * specScale, lCenter.z * specScale);
-        pivot.rotation.y = cfg.rot;
-        pivot.scale.setScalar(specScale * cfg.sc);
-        fill.position.set(-lCenter.x, -lCenter.y, -lCenter.z);
-        fill.castShadow = false;
-        fill.receiveShadow = false;
-        fill.userData.__shadowLocked = true;
-        fill.layers.set(3);
-        pivot.add(fill);
-        targetGroup.add(pivot);
-      });
     });
+    if (count > 0) return sum.divideScalar(count);
+    return box.getCenter(new THREE.Vector3());
+  }
+
+  function buildLeanTreeMaterial(THREE, srcMat, partKind, isNear, maxAniso, api, windTimeUniform) {
+    var isLeaf = partKind === 'leaf';
+    var isBranch = partKind === 'branch';
+    var isBark = !isLeaf && !isBranch;
+    var mat = new THREE.MeshStandardMaterial({
+      name: 'tree_animate_' + partKind + (isNear ? '_near' : '_far'),
+      map: (srcMat && srcMat.map) || null,
+      normalMap: (isBark && isNear && srcMat && srcMat.normalMap) ? srcMat.normalMap : null,
+      roughness: isLeaf ? 0.80 : (isBranch ? 0.88 : 0.92),
+      metalness: 0.0,
+      envMapIntensity: isLeaf ? 0.52 : (isBranch ? 0.40 : 0.35),
+      side: isBark ? THREE.FrontSide : THREE.DoubleSide,
+      transparent: false,
+      alphaTest: isLeaf ? 0.40 : (isBranch ? 0.48 : 0),
+      depthWrite: true,
+    });
+    applyAnisotropyToMat(THREE, mat, isNear ? maxAniso : Math.min(4, maxAniso));
+    if (isLeaf && mat.map) {
+      applyMeadowLeafShader(THREE, mat, api, {
+        windTime: isNear ? windTimeUniform : null,
+        windAmp: isNear ? 1.0 : 0.0,
+      });
+    }
+    mat.needsUpdate = true;
+    return mat;
+  }
+
+  function buildTreeDepthMaterial(THREE, srcMat, windTimeUniform, windAmp) {
+    var depthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: srcMat.map || null,
+      alphaTest: srcMat.alphaTest || 0.42,
+      side: THREE.DoubleSide,
+    });
+    if (windTimeUniform && windAmp > 0.0001) {
+      depthMat.customProgramCacheKey = function () { return 'tree-animate-leaf-depth-v1'; };
+      depthMat.onBeforeCompile = function (shader) {
+        shader.uniforms.uLeafTime = windTimeUniform;
+        shader.uniforms.uLeafWindAmp = { value: windAmp };
+        shader.vertexShader =
+          'uniform float uLeafTime;\n' +
+          'uniform float uLeafWindAmp;\n' +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\n' +
+            '#ifdef USE_INSTANCING\n' +
+            '  mat4 clInstM = modelMatrix * instanceMatrix;\n' +
+            '  vec4 clWP = clInstM * vec4(transformed, 1.0);\n' +
+            '  float clInvSc = 1.0 / max(length(clInstM[0].xyz), 0.001);\n' +
+            '#else\n' +
+            '  vec4 clWP = modelMatrix * vec4(transformed, 1.0);\n' +
+            '  float clInvSc = 1.0 / max(length(modelMatrix[0].xyz), 0.001);\n' +
+            '#endif\n' +
+            'float clH = smoothstep(2.2, 8.5, clWP.y);\n' +
+            'float clPh = uLeafTime * 1.45 + clWP.x * 0.42 + clWP.z * 0.37;\n' +
+            'float clGust = sin(clPh) + 0.45 * sin(clPh * 2.13 + clWP.y * 0.6);\n' +
+            'vec3 clSway = vec3(clGust * 0.032, sin(clPh * 1.7 + 0.8) * 0.012, cos(clPh * 0.9) * 0.022) * (uLeafWindAmp * clH);\n' +
+            'transformed += clSway * clInvSc;\n'
+          );
+      };
+    }
+    depthMat.needsUpdate = true;
+    return depthMat;
   }
 
   function applyMeadowTrees(THREE, api, scene, registry) {
@@ -1785,8 +1742,10 @@
     if (!treesPromise) return Promise.resolve(false);
 
     return treesPromise.then(function (byUrl) {
+      var srcTree = byUrl[TREE_ANIMATE_URL];
+      if (!srcTree) return false;
 
-      // Remove all existing City trees and clear old Tree Animate animation mixers
+      // Remove all existing placeholder trees and clear any animation mixers
       for (var c = 0; c < treesGroup.children.length; c++) {
         if (registry && registry.mixers) registry.mixers.delete(treesGroup.children[c]);
       }
@@ -1794,151 +1753,139 @@
         treesGroup.remove(treesGroup.children[0]);
       }
 
-      var box = new THREE.Box3();
-      var size = new THREE.Vector3();
-      var farByType = MEADOW_TREE_TYPES.map(function () { return []; });
-      var replaced = 0;
-
-      var gpuMaxAniso = 16;
+      var gpuMaxAniso = 8;
       if (api.graphics && api.graphics.renderer && api.graphics.renderer.capabilities && api.graphics.renderer.capabilities.getMaxAnisotropy) {
-        gpuMaxAniso = Math.max(4, Math.min(16, api.graphics.renderer.capabilities.getMaxAnisotropy()));
+        gpuMaxAniso = Math.max(4, Math.min(8, api.graphics.renderer.capabilities.getMaxAnisotropy()));
       }
 
+      // Normalize source root before measuring bounds & trunk base pivot (safe with quantized Int16 buffers)
+      srcTree.position.set(0, 0, 0);
+      srcTree.rotation.set(0, 0, 0);
+      srcTree.scale.set(1, 1, 1);
+      srcTree.updateMatrixWorld(true);
+
+      var box = new THREE.Box3().setFromObject(srcTree);
+      var size = new THREE.Vector3();
+      box.getSize(size);
+      var rawH = Math.max(0.5, size.y);
+      var basePivot = computeTreeBasePivot(THREE, srcTree, box);
+      var centerGroundM4 = new THREE.Matrix4().makeTranslation(-basePivot.x, -box.min.y, -basePivot.z);
+      var invSrc = new THREE.Matrix4().copy(srcTree.matrixWorld).invert();
+
+      var treeMeshes = [];
+      srcTree.traverse(function (m) {
+        if (m.isMesh && m.geometry) treeMeshes.push(m);
+      });
+      if (!treeMeshes.length) return false;
+
+      // Keep only nearby hero plaza trees; remove all sidewalk, road-encroaching, and distant background trees
+      var nearSlots = [];
+      var removedTrees = 0;
       for (var s = 0; s < capturedTreeSlots.length; s++) {
         var slot = capturedTreeSlots[s];
-        var typeIdx = s % MEADOW_TREE_TYPES.length;
-        var spec = MEADOW_TREE_TYPES[typeIdx];
         var camDist = distXZ(slot.x, slot.z, 0, 7.5);
-        var isNear = camDist <= 165;
-
-        if (isNear) {
-          var srcHero = byUrl[spec.url];
-          if (!srcHero) continue;
-          var clone = srcHero.clone(true);
-          clone.updateMatrixWorld(true);
-          box.setFromObject(clone);
-          box.getSize(size);
-          var sc = slot.height / Math.max(0.5, size.y);
-          clone.scale.setScalar(sc);
-          clone.position.set(0, -box.min.y * sc, 0);
-          styleMeadowTreeScene(THREE, clone, true, gpuMaxAniso, api);
-
-          var anchor = new THREE.Group();
-          anchor.name = slot.name + ' (Meadow ' + spec.id + ')';
-          anchor.position.set(slot.x, slot.y, slot.z);
-          anchor.rotation.y = slot.rotY;
-          anchor.userData.selectable = true;
-          anchor.add(clone);
-          // Add lightweight rotated leaf crowns inside the canopy so midground trees stay full & leafy
-          if (byUrl[spec.lodUrl]) {
-            var fillWrap = new THREE.Group();
-            fillWrap.position.set(0, -box.min.y * sc, 0);
-            addFillerLeafCrown(THREE, fillWrap, byUrl[spec.lodUrl], sc, gpuMaxAniso, api);
-            anchor.add(fillWrap);
-          }
-          treesGroup.add(anchor);
-          replaced++;
-        } else {
-          farByType[typeIdx].push(slot);
+        var isSidewalkOrRoad = /^far_tree_/i.test(slot.name) || slot.z > -12 || slot.x < -140;
+        var isDistant = camDist > 78;
+        if (isSidewalkOrRoad || isDistant) {
+          removedTrees++;
+          stats.shadowCulled++;
+          stats.reflCulled++;
+          continue;
         }
+        nearSlots.push(slot);
       }
 
-      // Instance distant Meadow _lod.glb trees by species (with 3x layered leaf crowns so distant trees stay lush!)
       var rotQ = new THREE.Quaternion();
       var upAxis = new THREE.Vector3(0, 1, 0);
       var posV = new THREE.Vector3();
       var sclV = new THREE.Vector3();
       var m4 = new THREE.Matrix4();
       var localM4 = new THREE.Matrix4();
-      var extraM4 = new THREE.Matrix4();
-      var extraRot = new THREE.Quaternion();
-      var extraPos = new THREE.Vector3();
-      var extraScl = new THREE.Vector3();
+      var partM4 = new THREE.Matrix4();
+      var treeWindTime = { value: 0 };
+      var syncWindTime = function () {
+        treeWindTime.value = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+      };
+      var noopRaycast = function () {};
+      var replaced = 0;
 
-      for (var ti = 0; ti < MEADOW_TREE_TYPES.length; ti++) {
-        var fSlots = farByType[ti];
-        if (!fSlots.length) continue;
-        var fSpec = MEADOW_TREE_TYPES[ti];
-        var srcLod = byUrl[fSpec.lodUrl];
-        if (!srcLod) continue;
-
-        srcLod.updateMatrixWorld(true);
-        box.setFromObject(srcLod);
-        box.getSize(size);
-        var rawH = Math.max(0.5, size.y);
-        var rawMinY = box.min.y;
-
-        var lodMeshes = [];
-        srcLod.traverse(function (m) {
-          if (m.isMesh && m.geometry) lodMeshes.push(m);
-        });
-
+      function buildTierBatch(tierSlots, isNear, batchName) {
+        if (!tierSlots.length) return;
         var batchGrp = new THREE.Group();
-        batchGrp.name = 'Meadow ' + fSpec.id + '_lod (' + fSlots.length + ' inst)';
-        var invSrc = new THREE.Matrix4().copy(srcLod.matrixWorld).invert();
+        batchGrp.name = batchName + ' (' + tierSlots.length + ' inst)';
 
-        for (var mi = 0; mi < lodMeshes.length; mi++) {
-          var proto = lodMeshes[mi];
-          var mat = Array.isArray(proto.material) ? proto.material.map(function (mm) { return mm.clone(); }) : proto.material.clone();
-          var matsArr = Array.isArray(mat) ? mat : [mat];
-          var isLeafPart = /leaf|leaves/i.test((matsArr[0] && matsArr[0].name) || '');
-          for (var j = 0; j < matsArr.length; j++) {
-            matsArr[j].transparent = false;
-            matsArr[j].alphaTest = 0;
-            matsArr[j].depthWrite = true;
-            matsArr[j].side = isLeafPart ? THREE.DoubleSide : matsArr[j].side;
-            matsArr[j].envMapIntensity = isLeafPart ? 0.55 : 0.42;
-            if (typeof matsArr[j].roughness === 'number') matsArr[j].roughness = Math.max(matsArr[j].roughness, isLeafPart ? 0.78 : 0.88);
-            if (isLeafPart && matsArr[j].map) {
-              matsArr[j].map = dilateLeafTexture(THREE, matsArr[j].map, gpuMaxAniso);
-              applyMeadowLeafShader(THREE, matsArr[j], api);
-            }
-            applyAnisotropyToMat(THREE, matsArr[j], gpuMaxAniso);
-            matsArr[j].needsUpdate = true;
-          }
+        for (var mi = 0; mi < treeMeshes.length; mi++) {
+          var proto = treeMeshes[mi];
+          var srcMat = Array.isArray(proto.material) ? proto.material[0] : proto.material;
+          var mName = (srcMat && srcMat.name) || (proto.name || '');
+          var partKind = /leaf|leaves/i.test(mName) ? 'leaf' : (/branch/i.test(mName) ? 'branch' : 'bark');
 
-          var layers = isLeafPart ? 3 : 1;
-          var inst = new THREE.InstancedMesh(proto.geometry, mat, fSlots.length * layers);
-          inst.name = fSpec.id + '_lod_part_' + mi;
+          var keepStep = 1;
+          var keepTangent = partKind === 'bark' && isNear;
+          var geo = prepareTreeGeometry(THREE, proto.geometry, keepStep, keepTangent);
+          var mat = buildLeanTreeMaterial(THREE, srcMat, partKind, isNear, gpuMaxAniso, api, treeWindTime);
+
+          var inst = new THREE.InstancedMesh(geo, mat, tierSlots.length);
+          inst.name = 'tree_animate_' + partKind + (isNear ? '_near' : '_far');
+          inst.raycast = noopRaycast;
+
           localM4.multiplyMatrices(invSrc, proto.matrixWorld);
-          var outIdx = 0;
-          var leafCfgs = [
-            { rot: 0, sc: 1.0, dy: 0 },
-            { rot: 2.09, sc: 0.98, dy: 0.08 },
-            { rot: 4.19, sc: 0.90, dy: -0.05 },
-          ];
-          for (var k = 0; k < fSlots.length; k++) {
-            var sl = fSlots[k];
+          partM4.multiplyMatrices(centerGroundM4, localM4);
+
+          for (var k = 0; k < tierSlots.length; k++) {
+            var sl = tierSlots[k];
             var fSc = sl.height / rawH;
-            for (var li = 0; li < layers; li++) {
-              var lc = leafCfgs[li];
-              rotQ.setFromAxisAngle(upAxis, sl.rotY);
-              posV.set(sl.x, sl.y - rawMinY * fSc, sl.z);
-              sclV.set(fSc, fSc, fSc);
-              m4.compose(posV, rotQ, sclV);
-              if (li > 0) {
-                extraRot.setFromAxisAngle(upAxis, lc.rot);
-                extraPos.set(0, lc.dy, 0);
-                extraScl.set(lc.sc, lc.sc, lc.sc);
-                extraM4.compose(extraPos, extraRot, extraScl);
-                m4.multiply(extraM4);
-              }
-              m4.multiply(localM4);
-              inst.setMatrixAt(outIdx++, m4);
-            }
+            rotQ.setFromAxisAngle(upAxis, sl.rotY);
+            posV.set(sl.x, sl.y, sl.z);
+            sclV.set(fSc, fSc, fSc);
+            m4.compose(posV, rotQ, sclV).multiply(partM4);
+            inst.setMatrixAt(k, m4);
           }
           inst.instanceMatrix.needsUpdate = true;
           inst.computeBoundingSphere();
-          inst.castShadow = false;
-          inst.receiveShadow = false;
-          inst.userData.__shadowLocked = true;
-          inst.layers.set(3);
+
+          // Near trees cast full dappled shadows (bark + alpha-tested leaves & branches);
+          // only solid trunks enter planar road reflections so reflections stay fast.
+          if (isNear) {
+            inst.castShadow = true;
+            inst.receiveShadow = false;
+            inst.userData.__shadowLocked = false;
+            if (partKind === 'bark') {
+              inst.layers.set(0);
+            } else {
+              inst.layers.set(3);
+              stats.reflCulled += tierSlots.length;
+              inst.customDepthMaterial = buildTreeDepthMaterial(
+                THREE,
+                mat,
+                partKind === 'leaf' ? treeWindTime : null,
+                partKind === 'leaf' ? 1.0 : 0.0
+              );
+            }
+          } else {
+            inst.castShadow = false;
+            inst.receiveShadow = false;
+            inst.userData.__shadowLocked = true;
+            inst.layers.set(3);
+            stats.reflCulled += tierSlots.length;
+            stats.shadowCulled += tierSlots.length;
+          }
+
+          if (isNear && partKind === 'leaf') {
+            inst.onBeforeRender = syncWindTime;
+            inst.onBeforeShadow = syncWindTime;
+          }
+
           batchGrp.add(inst);
+          if (tierSlots.length > 1) stats.treeInstancedSaved += (tierSlots.length - 1);
         }
+
         treesGroup.add(batchGrp);
         freezeStaticTransforms(batchGrp);
-        replaced += fSlots.length;
+        replaced += tierSlots.length;
       }
+
+      buildTierBatch(nearSlots, true, 'Tree Animate Hero');
 
       freezeStaticTransforms(treesGroup);
       window.__SKY_CASTERS_DIRTY__ = true;
@@ -1957,14 +1904,15 @@
 
       if (window.console && console.info) {
         console.info(
-          '[SkyCityOpt] Replaced ' + replaced + ' trees with Meadow trees: tree tris ' +
+          '[SkyCityOpt] Placed ' + replaced + ' hero Tree Animate plaza instances (removed ' +
+            removedTrees + ' sidewalk/road/distant trees): tree tris ' +
             Math.round((stats.treeTrisAfter || 0) / 1000) + 'k.'
         );
       }
       return true;
     }).catch(function (err) {
       if (window.console && console.warn) {
-        console.warn('[SkyCityOpt] Meadow tree swap warning:', err);
+        console.warn('[SkyCityOpt] Tree Animate swap warning:', err);
       }
       return false;
     });
