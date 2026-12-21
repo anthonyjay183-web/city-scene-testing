@@ -3159,7 +3159,7 @@
           if (!byId[id] || id === active || blocked()) return false;
           // City = the realistic Chicago plaza showcase (showcase/index.html). It runs its own
           // renderer so its lighting matches the standalone build exactly; Meadow is unaffected.
-          if (id === 'city') { window.location.href = 'showcase/index.html'; return true; }
+          if (id === 'city') { window.location.href = 'showcase/index.html?v=20261221b'; return true; }
           var control = window.__SKY_CAMERA_CONTROL__;
           if (control) savedViews[active] = control.getView();
           active = id;

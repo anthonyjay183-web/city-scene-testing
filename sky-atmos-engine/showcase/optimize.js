@@ -36,9 +36,7 @@
     furnTrisAfter: 0,
   };
 
-  // Materials & mesh names strictly occluded inside tinted closed cabins, closed hoods, or underbodies
-  var OCCLUDED_MAT_RE = /^(engine_Metal_Mat|bottom_Metal_Part_Mat|interior_Mat|SEAT_Mat|staring_Mat|break_Metal_Mat|Salon(\.\d+)?|interior(\.\d+)?)$/i;
-  var OCCLUDED_MESH_RE = /^(dno_|Plane_Material|Salon_)/i;
+  // Vehicles are optimized losslessly (zero triangles removed/hidden)
   var GLASS_MAT_RE = /(glass|windshield|window|okno|steklo|CGphong8SG1|CGphong1SG1|orange_glass|BACKHEADLIGHT_GLASS)/i;
   var HERO_NAMES = {
     'WD van': true,
@@ -129,6 +127,236 @@
         side: THREE.FrontSide,
       }),
     };
+  }
+
+  // Dedicated vehicle PBR buckets so car exteriors receive real-world CubeCamera PMREM reflections
+  // without altering street furniture, walls, or skyline lighting.
+  // Note: explicit mat.envMap bypasses scene.environmentIntensity (0.3), so intensities are calibrated directly.
+  function createVehicleSharedMaterials(THREE) {
+    return {
+      chrome: new THREE.MeshStandardMaterial({
+        name: '__opt_veh_chrome',
+        color: 0xffffff,
+        vertexColors: true,
+        roughness: 0.08,
+        metalness: 0.94,
+        envMapIntensity: 0.95,
+        side: THREE.FrontSide,
+      }),
+      glossy: new THREE.MeshStandardMaterial({
+        name: '__opt_veh_glossy',
+        color: 0xffffff,
+        vertexColors: true,
+        roughness: 0.14,
+        metalness: 0.38,
+        envMapIntensity: 0.68,
+        side: THREE.FrontSide,
+      }),
+      satin: new THREE.MeshStandardMaterial({
+        name: '__opt_veh_satin',
+        color: 0xffffff,
+        vertexColors: true,
+        roughness: 0.48,
+        metalness: 0.14,
+        envMapIntensity: 0.32,
+        side: THREE.FrontSide,
+      }),
+      matte: new THREE.MeshStandardMaterial({
+        name: '__opt_veh_matte',
+        color: 0xffffff,
+        vertexColors: true,
+        roughness: 0.86,
+        metalness: 0.04,
+        envMapIntensity: 0.22,
+        side: THREE.FrontSide,
+      }),
+    };
+  }
+
+  var _worldReflState = {
+    pmrem: null,
+    envRT: null,
+    vehSharedMats: null,
+    api: null,
+    THREE: null,
+  };
+
+  function applyWorldEnvMap(THREE, scene, vehSharedMats, envTex) {
+    if (!envTex) return 0;
+    var applied = 0;
+    if (vehSharedMats) {
+      ['chrome', 'glossy', 'satin', 'matte'].forEach(function (k) {
+        if (vehSharedMats[k]) {
+          vehSharedMats[k].envMap = envTex;
+          vehSharedMats[k].needsUpdate = true;
+          applied++;
+        }
+      });
+    }
+
+    var seenMats = new Set();
+    var vehGroup = scene.getObjectByName('Vehicles');
+    if (vehGroup) {
+      vehGroup.traverse(function (obj) {
+        if (!obj.isMesh || !obj.material) return;
+        if (obj.userData && obj.userData.__contactShadow) return;
+        var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (var i = 0; i < mats.length; i++) {
+          var mat = mats[i];
+          if (!mat || seenMats.has(mat.uuid) || mat.isMeshBasicMaterial) continue;
+          seenMats.add(mat.uuid);
+          var mName = mat.name || '';
+          var isSharedVehBucket = /^__opt_veh_/.test(mName);
+          if (isSharedVehBucket) continue;
+
+          var isGlass = GLASS_MAT_RE.test(mName) || (mat.transparent && !/decal|sticker|badge|logo|sign/i.test(mName));
+          mat.envMap = envTex;
+          if (isGlass) {
+            if (mat.color && !/orange|red|amber|tail/i.test(mName)) {
+              mat.color.setHex(0x0a1016);
+            }
+            mat.roughness = 0.035;
+            mat.metalness = Math.max(typeof mat.metalness === 'number' ? mat.metalness : 0.22, 0.22);
+            mat.opacity = Math.max(mat.opacity || 0.84, 0.88);
+            mat.envMapIntensity = 1.15;
+            mat.depthWrite = false;
+          } else if (/tire|tyre|rubber|matt|matte|interior|seat|dash|carpet|plastic/i.test(mName)) {
+            mat.envMapIntensity = Math.min(typeof mat.envMapIntensity === 'number' ? mat.envMapIntensity : 0.25, 0.25);
+          } else {
+            // Textured exterior paint, chrome trims, headlights, and body decals
+            var isChrome = /chrome|mirror|metal|rim|wheel|alloy/i.test(mName);
+            mat.envMapIntensity = isChrome ? 0.92 : 0.58;
+            if (!mat.roughnessMap && typeof mat.roughness === 'number') {
+              mat.roughness = Math.min(mat.roughness, isChrome ? 0.12 : 0.22);
+            }
+          }
+          mat.needsUpdate = true;
+          applied++;
+        }
+      });
+    }
+
+    // Also reflect the real skyline/street world on any explicit glass/window materials on buildings
+    ['Skyline', 'Street Walls'].forEach(function (gName) {
+      var grp = scene.getObjectByName(gName);
+      if (!grp) return;
+      grp.traverse(function (obj) {
+        if (!obj.isMesh || !obj.material) return;
+        var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (var i = 0; i < mats.length; i++) {
+          var mat = mats[i];
+          if (!mat || seenMats.has(mat.uuid) || mat.isMeshBasicMaterial) continue;
+          var mName = mat.name || '';
+          if (!GLASS_MAT_RE.test(mName)) continue;
+          seenMats.add(mat.uuid);
+          mat.envMap = envTex;
+          mat.envMapIntensity = 0.65;
+          mat.roughness = Math.min(typeof mat.roughness === 'number' ? mat.roughness : 0.12, 0.12);
+          mat.needsUpdate = true;
+          applied++;
+        }
+      });
+    });
+
+    return applied;
+  }
+
+  function bakeVehicleWorldReflections(THREE, api, vehSharedMats) {
+    if (!THREE || !api || !api.scene || !api.graphics || !api.graphics.renderer) return false;
+    if (typeof THREE.CubeCamera !== 'function' || typeof THREE.WebGLCubeRenderTarget !== 'function') return false;
+
+    var g = api.graphics;
+    var renderer = g.renderer;
+    var scene = api.scene;
+    var isIgpu = !!g.isIntegratedGpu;
+    var res = isIgpu ? 256 : 512;
+
+    var pmrem = g.pmrem || _worldReflState.pmrem;
+    if (!pmrem && typeof THREE.PMREMGenerator === 'function') {
+      pmrem = new THREE.PMREMGenerator(renderer);
+      if (typeof pmrem.compileCubemapShader === 'function') pmrem.compileCubemapShader();
+      _worldReflState.pmrem = pmrem;
+    }
+    if (!pmrem || typeof pmrem.fromCubemap !== 'function') return false;
+
+    var useHalfFloat = !!(THREE.HalfFloatType && renderer.capabilities && renderer.capabilities.isWebGL2);
+    var cubeRT = new THREE.WebGLCubeRenderTarget(res, {
+      type: useHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter,
+      magFilter: THREE.LinearFilter,
+    });
+    var cubeCam = new THREE.CubeCamera(0.4, 2200, cubeRT);
+    // Centered at hood/window height between WD van, Silver SUV, Silver pickup, and Dark sedan
+    cubeCam.position.set(-7.0, 1.35, -1.5);
+    cubeCam.layers.enable(3);
+    if (cubeCam.children) {
+      for (var ci = 0; ci < cubeCam.children.length; ci++) {
+        if (cubeCam.children[ci] && cubeCam.children[ci].layers) {
+          cubeCam.children[ci].layers.enable(3);
+        }
+      }
+    }
+
+    var vehGroup = scene.getObjectByName('Vehicles');
+    var prevVehVis = vehGroup ? vehGroup.visible : true;
+    var prevReflVis = g.reflector ? g.reflector.visible : false;
+    var prevShadowAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
+    var prevCloudsPos = g.clouds && g.clouds.position ? g.clouds.position.clone() : null;
+    var prevRT = renderer.getRenderTarget ? renderer.getRenderTarget() : null;
+
+    var newEnvRT = null;
+    try {
+      if (vehGroup) vehGroup.visible = false;
+      if (g.reflector) g.reflector.visible = false;
+      if (g.clouds && g.clouds.position) g.clouds.position.copy(cubeCam.position);
+      if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
+
+      scene.add(cubeCam);
+      cubeCam.update(renderer, scene);
+      scene.remove(cubeCam);
+
+      newEnvRT = pmrem.fromCubemap(cubeRT.texture);
+    } catch (e) {
+      if (window.console && console.warn) {
+        console.warn('[SkyCityOpt] World reflection probe warning:', e);
+      }
+    } finally {
+      if (cubeCam.parent) cubeCam.parent.remove(cubeCam);
+      if (vehGroup) vehGroup.visible = prevVehVis;
+      if (g.reflector) g.reflector.visible = prevReflVis;
+      if (g.clouds && prevCloudsPos) g.clouds.position.copy(prevCloudsPos);
+      if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevShadowAuto;
+      if (renderer.setRenderTarget) renderer.setRenderTarget(prevRT);
+      cubeRT.dispose();
+    }
+
+    if (!newEnvRT || !newEnvRT.texture) return false;
+    if (_worldReflState.envRT && _worldReflState.envRT !== newEnvRT) {
+      _worldReflState.envRT.dispose();
+    }
+    _worldReflState.envRT = newEnvRT;
+    _worldReflState.vehSharedMats = vehSharedMats || _worldReflState.vehSharedMats;
+    _worldReflState.api = api;
+    _worldReflState.THREE = THREE;
+
+    var count = applyWorldEnvMap(THREE, scene, _worldReflState.vehSharedMats, newEnvRT.texture);
+    window.__SKY_RF_DIRTY__ = true;
+    window.__SKY_WORLD_REFLECTIONS__ = {
+      active: true,
+      resolution: res,
+      materialsUpdated: count,
+      envMap: newEnvRT.texture,
+      bake: function () {
+        return bakeVehicleWorldReflections(_worldReflState.THREE, _worldReflState.api, _worldReflState.vehSharedMats);
+      },
+    };
+    if (window.console && console.info) {
+      console.info(
+        '[SkyCityOpt] World reflections baked (' + res + 'px cube -> PMREM, ' + count + ' exterior/window materials updated).'
+      );
+    }
+    return true;
   }
 
   function isMergeableUntexturedOpaque(mat) {
@@ -702,6 +930,18 @@
     var vehiclesGroup = scene.getObjectByName('Vehicles');
     if (!vehiclesGroup) return Promise.resolve(false);
 
+    var hasTraffic = !!(registry && registry.batches && ['sedan', 'suv', 'taxi', 'pickup'].some(function (k) {
+      var list = registry.batches.get(k);
+      return list && list.some(function (b) { return b && b.items && b.items.length > 0; });
+    }));
+    var hasDistantSingle = vehiclesGroup.children.some(function (ch) {
+      return ch && /Far parked|Parked sedan 2|Driving sedan/i.test(ch.name || '');
+    });
+    if (!hasTraffic && !hasDistantSingle) {
+      stats.lodsApplied = true;
+      return Promise.resolve(false);
+    }
+
     var uniqueUrls = [
       '/assets/city/cars/car-sedan-lod.glb',
       '/assets/city/cars/car-pickup-lod.glb',
@@ -1093,9 +1333,8 @@
       bakeStaticSkinnedMesh(THREE, skinnedList[sIdx]);
     }
 
-    // Pass 1: Tune materials, cull strictly occluded interior & underbody floorpan meshes
+    // Pass 1: Tune materials losslessly (ZERO vehicle triangles hidden or deleted)
     var tunedMats = new Set();
-    var toRemove = [];
 
     vehiclesGroup.traverse(function (obj) {
       if (!obj.isMesh) return;
@@ -1107,13 +1346,6 @@
 
       var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       var mName = mats[0] && mats[0].name ? mats[0].name : '';
-
-      if (OCCLUDED_MAT_RE.test(mName) || OCCLUDED_MESH_RE.test(obj.name || '')) {
-        obj.visible = false;
-        stats.hiddenOccluded++;
-        if (!obj.isInstancedMesh) toRemove.push(obj);
-        return;
-      }
 
       for (var i = 0; i < mats.length; i++) {
         var mat = mats[i];
@@ -1140,11 +1372,6 @@
         stats.reflCulled++;
       }
     });
-
-    for (var rIdx = 0; rIdx < toRemove.length; rIdx++) {
-      var old = toRemove[rIdx];
-      if (old.parent) old.parent.remove(old);
-    }
 
     // Pass 2: Collapse hero vehicle draw calls losslessly via shared vertex-color PBR materials
     for (var c = 0; c < vehiclesGroup.children.length; c++) {
@@ -1399,6 +1626,7 @@
         }
       }
       window.__SKY_RF_DIRTY__ = true;
+      window.__SKY_GTAO_DIRTY__ = true;
 
       if (window.console && console.info) {
         console.info(
@@ -1544,6 +1772,226 @@
     }
   }
 
+  function optimizeSimpleMaterial(THREE, mat, opts) {
+    if (!mat) return;
+    opts = opts || {};
+    var dirty = false;
+    if (typeof mat.transmission === 'number' && mat.transmission > 0) {
+      mat.transmission = 0;
+      if (typeof mat.thickness === 'number') mat.thickness = 0;
+      mat.transparent = true;
+      mat.opacity = Math.max(mat.opacity || 0.75, 0.82);
+      mat.depthWrite = false;
+      dirty = true;
+      stats.transmissionFixed++;
+    }
+    if (typeof mat.clearcoat === 'number' && mat.clearcoat > 0) {
+      mat.clearcoat = 0;
+      mat.clearcoatRoughness = 0;
+      dirty = true;
+      stats.clearcoatSimplified++;
+    }
+    if (!mat.transparent && mat.side !== THREE.FrontSide) {
+      mat.side = THREE.FrontSide;
+      dirty = true;
+      stats.frontSideSet++;
+    }
+    if (opts.maxAniso) {
+      var maps = [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap, mat.emissiveMap, mat.bumpMap];
+      for (var mi = 0; mi < maps.length; mi++) {
+        var tex = maps[mi];
+        if (tex && typeof tex.anisotropy === 'number' && tex.anisotropy > opts.maxAniso) {
+          tex.anisotropy = opts.maxAniso;
+          tex.needsUpdate = true;
+        }
+      }
+    }
+    if (dirty) mat.needsUpdate = true;
+  }
+
+  function mergeStaticMeshesLossless(THREE, rootObj, sharedMats, opts) {
+    if (!rootObj) return 0;
+    opts = opts || {};
+    rootObj.updateMatrixWorld(true);
+    var invRoot = new THREE.Matrix4().copy(rootObj.matrixWorld).invert();
+    var vcBuckets = { chrome: [], glossy: [], satin: [], matte: [] };
+    var exactBuckets = new Map();
+
+    rootObj.traverse(function (obj) {
+      if (!obj.isMesh || !obj.visible || obj.isInstancedMesh || obj.isSkinnedMesh) return;
+      if (Array.isArray(obj.material) || !obj.geometry || !obj.geometry.attributes.position) return;
+      var mat = obj.material;
+      var layerKey = obj.layers.mask;
+      var rx = obj.receiveShadow ? 'R' : 'N';
+      if (sharedMats && isMergeableUntexturedOpaque(mat) && opts.allowVcBuckets !== false) {
+        var bKey = classifyOpaqueBucket(mat);
+        if (!vcBuckets[bKey].__groups) vcBuckets[bKey].__groups = new Map();
+        var gKey = layerKey + '|' + rx;
+        var gList = vcBuckets[bKey].__groups.get(gKey);
+        if (!gList) {
+          gList = { layerMask: layerKey, receiveShadow: !!obj.receiveShadow, meshes: [] };
+          vcBuckets[bKey].__groups.set(gKey, gList);
+        }
+        gList.meshes.push(obj);
+      } else {
+        var hasU = !!obj.geometry.attributes.uv;
+        var hasC = !!obj.geometry.attributes.color;
+        var key = mat.uuid + '|' + layerKey + '|' + rx + '|' + (hasU ? 'U' : '') + (hasC ? 'C' : '');
+        var list = exactBuckets.get(key);
+        if (!list) {
+          list = { mat: mat, layerMask: layerKey, receiveShadow: !!obj.receiveShadow, hasU: hasU, hasC: hasC, meshes: [] };
+          exactBuckets.set(key, list);
+        }
+        list.meshes.push(obj);
+      }
+    });
+
+    var container = null;
+    var saved = 0;
+    function ensureContainer() {
+      if (!container) {
+        container = new THREE.Group();
+        container.name = opts.name || '__merged_static';
+        rootObj.add(container);
+      }
+      return container;
+    }
+
+    var vcNames = ['chrome', 'glossy', 'satin', 'matte'];
+    for (var bi = 0; bi < vcNames.length; bi++) {
+      var bucketName = vcNames[bi];
+      var grpMap = vcBuckets[bucketName].__groups;
+      if (!grpMap) continue;
+      grpMap.forEach(function (gEntry) {
+        var meshes = gEntry.meshes;
+        if (meshes.length < 2) return;
+        var items = [];
+        for (var i = 0; i < meshes.length; i++) {
+          var m = meshes[i];
+          items.push({
+            geom: m.geometry,
+            localMat: new THREE.Matrix4().multiplyMatrices(invRoot, m.matrixWorld),
+            mat: m.material,
+            bakeColor: true,
+          });
+        }
+        var mergedGeo = buildMergedGeometry(THREE, items, { includeColors: true, includeUvs: false });
+        if (!mergedGeo) return;
+        var mergedMesh = new THREE.Mesh(mergedGeo, sharedMats[bucketName]);
+        mergedMesh.name = (opts.prefix || 'static') + '_' + bucketName;
+        mergedMesh.castShadow = false;
+        mergedMesh.receiveShadow = gEntry.receiveShadow;
+        mergedMesh.userData.__shadowLocked = true;
+        mergedMesh.layers.mask = gEntry.layerMask;
+        ensureContainer().add(mergedMesh);
+        for (var k = 0; k < meshes.length; k++) {
+          if (meshes[k].parent) meshes[k].parent.remove(meshes[k]);
+        }
+        saved += meshes.length - 1;
+      });
+    }
+
+    exactBuckets.forEach(function (bucket) {
+      if (bucket.meshes.length < 2) return;
+      var items = [];
+      for (var i = 0; i < bucket.meshes.length; i++) {
+        var m = bucket.meshes[i];
+        items.push({
+          geom: m.geometry,
+          localMat: new THREE.Matrix4().multiplyMatrices(invRoot, m.matrixWorld),
+          mat: bucket.mat,
+          bakeColor: false,
+        });
+      }
+      var mergedGeo = buildMergedGeometry(THREE, items, { includeColors: bucket.hasC, includeUvs: bucket.hasU });
+      if (!mergedGeo) return;
+      var mergedMesh = new THREE.Mesh(mergedGeo, bucket.mat);
+      mergedMesh.name = (opts.prefix || 'static') + '_' + (bucket.mat.name || 'mat');
+      mergedMesh.castShadow = false;
+      mergedMesh.receiveShadow = bucket.receiveShadow;
+      mergedMesh.userData.__shadowLocked = true;
+      mergedMesh.layers.mask = bucket.layerMask;
+      ensureContainer().add(mergedMesh);
+      for (var k = 0; k < bucket.meshes.length; k++) {
+        if (bucket.meshes[k].parent) bucket.meshes[k].parent.remove(bucket.meshes[k]);
+      }
+      saved += bucket.meshes.length - 1;
+    });
+
+    stats.mergedMeshesSaved += saved;
+    return saved;
+  }
+
+  function optimizeBuildings(THREE, scene, sharedMats) {
+    var tunedMats = new Set();
+    var skylineGroup = scene.getObjectByName('Skyline');
+    if (skylineGroup) {
+      skylineGroup.updateMatrixWorld(true);
+      var skyWp = new THREE.Vector3();
+      for (var si = 0; si < skylineGroup.children.length; si++) {
+        var bldg = skylineGroup.children[si];
+        if (!bldg) continue;
+        bldg.getWorldPosition(skyWp);
+        var skyDist = distXZ(skyWp.x, skyWp.z, 0, 7.5);
+        var isNearSkyline = /willis/i.test(bldg.name || '') || skyDist <= 420;
+        bldg.traverse(function (obj) {
+          if (!obj.isMesh) return;
+          var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (var mi = 0; mi < mats.length; mi++) {
+            var mat = mats[mi];
+            if (!mat || tunedMats.has(mat.uuid)) continue;
+            tunedMats.add(mat.uuid);
+            optimizeSimpleMaterial(THREE, mat, { maxAniso: isNearSkyline ? 8 : 4 });
+          }
+          if (obj.castShadow) stats.shadowCulled++;
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          obj.userData.__shadowLocked = true;
+          if (!isNearSkyline) {
+            obj.layers.set(3);
+            stats.reflCulled++;
+          }
+        });
+        mergeStaticMeshesLossless(THREE, bldg, sharedMats, {
+          name: '__merged_building',
+          prefix: (bldg.name || 'bldg').slice(0, 18),
+        });
+      }
+      freezeStaticTransforms(skylineGroup);
+    }
+
+    var wallsGroup = scene.getObjectByName('Street Walls');
+    if (wallsGroup) {
+      wallsGroup.updateMatrixWorld(true);
+      var wallWp = new THREE.Vector3();
+      wallsGroup.traverse(function (obj) {
+        if (!obj.isMesh) return;
+        var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (var mi = 0; mi < mats.length; mi++) {
+          var mat = mats[mi];
+          if (!mat || tunedMats.has(mat.uuid)) continue;
+          tunedMats.add(mat.uuid);
+          optimizeSimpleMaterial(THREE, mat, { maxAniso: 4 });
+        }
+        if (obj.castShadow) stats.shadowCulled++;
+        obj.castShadow = false;
+        obj.userData.__shadowLocked = true;
+        obj.getWorldPosition(wallWp);
+        var wDist = distXZ(wallWp.x, wallWp.z, 0, 7.5);
+        obj.receiveShadow = wDist <= 50;
+        if (wDist > 85) {
+          obj.layers.set(3);
+          stats.reflCulled++;
+        }
+      });
+      mergeStaticMeshesLossless(THREE, wallsGroup, sharedMats, {
+        name: '__merged_walls',
+        prefix: 'wall',
+      });
+      freezeStaticTransforms(wallsGroup);
+    }
+  }
+
   function optimizeStreetFurniture(THREE, scene, registry, sharedMats) {
     var furnGroup = scene.getObjectByName('Street Furniture');
     if (!furnGroup) return;
@@ -1553,6 +2001,9 @@
     var benchAnchors = [];
     var binAnchors = [];
     var bollardAnchors = [];
+    var signAnchors = [];
+    var planterAnchors = [];
+    var fenceAnchors = [];
     var tunedMats = new Set();
 
     for (var i = 0; i < furnGroup.children.length; i++) {
@@ -1581,11 +2032,7 @@
           var mat = mats[j];
           if (!mat || tunedMats.has(mat.uuid)) continue;
           tunedMats.add(mat.uuid);
-          if (!mat.transparent && mat.side !== THREE.FrontSide) {
-            mat.side = THREE.FrontSide;
-            mat.needsUpdate = true;
-            stats.frontSideSet++;
-          }
+          optimizeSimpleMaterial(THREE, mat, { maxAniso: 4 });
         }
       });
 
@@ -1597,15 +2044,21 @@
         binAnchors.push(child);
       } else if (/bollard/.test(key)) {
         bollardAnchors.push(child);
+      } else if (/sign_post|parking sign/.test(key)) {
+        signAnchors.push(child);
+      } else if (/planter_block|planter/.test(key)) {
+        planterAnchors.push(child);
+      } else if (/construction_fence|construction fence/.test(key)) {
+        fenceAnchors.push(child);
       } else {
-        // Gate small street clutter (planter_block, sign_post, construction_fence) out of 4096px shadow frustum & wet reflection
+        // Gate remaining small street clutter out of 2K shadow frustum & wet reflection
         child.traverse(function (m) {
           if (!m.isMesh) return;
           if (m.castShadow) stats.shadowCulled++;
           m.castShadow = false;
           m.userData.__shadowLocked = true;
           var r = worldRadiusOf(THREE, m);
-          if (r < 1.5 || /sign_post|planter_block|bollard/.test(key)) {
+          if (r < 1.5) {
             m.layers.set(3);
             stats.reflCulled++;
           }
@@ -1644,40 +2097,36 @@
       stats.shadowCulled += farLamps.length;
     }
 
-    if (benchAnchors.length >= 2) {
-      stats.furnInstancedSaved += batchAnchorsIntoInstanced(THREE, furnGroup, benchAnchors, 'Benches (instanced)', {
-        mergeUntextured: true,
-        sharedMats: sharedMats,
-        mergedCastShadow: false,
-        castShadow: false,
-        receiveShadow: false,
-        layer: 3,
-      });
-      stats.shadowCulled += benchAnchors.length;
-    }
-
-    if (binAnchors.length >= 2) {
-      stats.furnInstancedSaved += batchAnchorsIntoInstanced(THREE, furnGroup, binAnchors, 'Trash bins (instanced)', {
-        mergeUntextured: true,
-        sharedMats: sharedMats,
-        mergedCastShadow: false,
-        castShadow: false,
-        receiveShadow: false,
-        layer: 3,
-      });
-      stats.shadowCulled += binAnchors.length;
-    }
-
-    if (bollardAnchors.length >= 2) {
-      stats.furnInstancedSaved += batchAnchorsIntoInstanced(THREE, furnGroup, bollardAnchors, 'Bollards (instanced)', {
-        mergeUntextured: true,
-        sharedMats: sharedMats,
-        mergedCastShadow: false,
-        castShadow: false,
-        receiveShadow: false,
-        layer: 3,
-      });
-      stats.shadowCulled += bollardAnchors.length;
+    var batchSpecs = [
+      { list: benchAnchors, name: 'Benches (instanced)' },
+      { list: binAnchors, name: 'Trash bins (instanced)' },
+      { list: bollardAnchors, name: 'Bollards (instanced)' },
+      { list: signAnchors, name: 'Sign posts (instanced)' },
+      { list: planterAnchors, name: 'Planter blocks (instanced)' },
+      { list: fenceAnchors, name: 'Construction fences (instanced)' },
+    ];
+    for (var bs = 0; bs < batchSpecs.length; bs++) {
+      var spec = batchSpecs[bs];
+      if (spec.list.length >= 2) {
+        stats.furnInstancedSaved += batchAnchorsIntoInstanced(THREE, furnGroup, spec.list, spec.name, {
+          mergeUntextured: true,
+          sharedMats: sharedMats,
+          mergedCastShadow: false,
+          castShadow: false,
+          receiveShadow: false,
+          layer: 3,
+        });
+        stats.shadowCulled += spec.list.length;
+      } else if (spec.list.length === 1) {
+        spec.list[0].traverse(function (m) {
+          if (!m.isMesh) return;
+          if (m.castShadow) stats.shadowCulled++;
+          m.castShadow = false;
+          m.userData.__shadowLocked = true;
+          m.layers.set(3);
+          stats.reflCulled++;
+        });
+      }
     }
   }
 
@@ -1739,58 +2188,14 @@
     stats.furnMeshesBefore = furnBefore.meshes;
 
     var sharedMats = createSharedOpaqueMaterials(THREE);
+    var vehSharedMats = createVehicleSharedMaterials(THREE);
 
-    optimizeVehicles(THREE, api.scene, sharedMats);
+    optimizeVehicles(THREE, api.scene, vehSharedMats);
     optimizeTrees(THREE, api.scene, api.registry);
     optimizeStreetFurniture(THREE, api.scene, api.registry, sharedMats);
 
-    // Disable unseen shadows & far reflections on skyline buildings, distant street walls, and 6km City floor
-    var skylineGroup = api.scene.getObjectByName('Skyline');
-    if (skylineGroup) {
-      skylineGroup.updateMatrixWorld(true);
-      var skyWp = new THREE.Vector3();
-      for (var si = 0; si < skylineGroup.children.length; si++) {
-        var bldg = skylineGroup.children[si];
-        if (!bldg) continue;
-        bldg.getWorldPosition(skyWp);
-        var skyDist = distXZ(skyWp.x, skyWp.z, 0, 7.5);
-        var isNearSkyline = /willis/i.test(bldg.name || '') || skyDist <= 520;
-        bldg.traverse(function (obj) {
-          if (!obj.isMesh) return;
-          if (obj.castShadow) stats.shadowCulled++;
-          obj.castShadow = false;
-          obj.receiveShadow = false;
-          obj.userData.__shadowLocked = true;
-          if (!isNearSkyline) {
-            obj.layers.set(3);
-            stats.reflCulled++;
-          }
-        });
-      }
-      freezeStaticTransforms(skylineGroup);
-    }
-
-    var wallsGroup = api.scene.getObjectByName('Street Walls');
-    if (wallsGroup) {
-      wallsGroup.updateMatrixWorld(true);
-      var wallWp = new THREE.Vector3();
-      wallsGroup.traverse(function (obj) {
-        if (!obj.isMesh) return;
-        if (obj.castShadow) stats.shadowCulled++;
-        obj.castShadow = false;
-        obj.userData.__shadowLocked = true;
-        obj.getWorldPosition(wallWp);
-        var wDist = distXZ(wallWp.x, wallWp.z, 0, 7.5);
-        if (wDist > 60) {
-          obj.receiveShadow = false;
-        }
-        if (wDist > 95) {
-          obj.layers.set(3);
-          stats.reflCulled++;
-        }
-      });
-      freezeStaticTransforms(wallsGroup);
-    }
+    // Optimize skyline buildings and street walls losslessly (FrontSide, simplified materials, capped aniso, static merge, shadow/refl culling)
+    optimizeBuildings(THREE, api.scene, sharedMats);
 
     var groundGroup = api.scene.getObjectByName('Ground & Roads');
     if (groundGroup) {
@@ -1854,8 +2259,13 @@
         }
       }
     });
-    // Async replace all City trees with Meadow's opaque 3D trees
-    applyMeadowTrees(THREE, api, api.scene, api.registry);
+    // Bake one-shot world cubemap PMREM reflections onto car exteriors and windows (0 runtime FPS cost)
+    bakeVehicleWorldReflections(THREE, api, vehSharedMats);
+
+    // Async replace all City trees with Meadow's opaque 3D trees, then refresh the world reflection probe
+    applyMeadowTrees(THREE, api, api.scene, api.registry).then(function (ok) {
+      if (ok) bakeVehicleWorldReflections(THREE, api, vehSharedMats);
+    });
 
     if (window.console && console.info) {
       console.info(

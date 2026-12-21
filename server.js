@@ -15,7 +15,7 @@ app.use(
     setHeaders(res, filePath) {
       if (filePath.endsWith('.glb')) {
         res.setHeader('Content-Type', 'model/gltf-binary');
-      } else if (filePath.endsWith('.html')) {
+      } else if (/\.(html|js|mjs|css)$/i.test(filePath)) {
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       }
     },
