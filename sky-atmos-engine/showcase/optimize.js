@@ -1482,7 +1482,19 @@
     capturedTreeSlots = slots;
   }
 
-  function styleMeadowTreeScene(THREE, root, isNear) {
+  function applyAnisotropyToMat(mat, maxAniso) {
+    if (!mat || !(maxAniso > 1)) return;
+    var maps = [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap, mat.emissiveMap, mat.bumpMap];
+    for (var i = 0; i < maps.length; i++) {
+      var tex = maps[i];
+      if (tex && (!tex.anisotropy || tex.anisotropy < maxAniso)) {
+        tex.anisotropy = maxAniso;
+        tex.needsUpdate = true;
+      }
+    }
+  }
+
+  function styleMeadowTreeScene(THREE, root, isNear, maxAniso) {
     root.traverse(function (obj) {
       if (!obj.isMesh) return;
       var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -1499,6 +1511,7 @@
         if (typeof mat.roughness === 'number') {
           mat.roughness = Math.max(mat.roughness, isLeaves ? 0.82 : 0.90);
         }
+        applyAnisotropyToMat(mat, maxAniso);
         mat.needsUpdate = true;
       }
       if (isNear && !isLeaves && !isBranches) {
@@ -1540,12 +1553,17 @@
       var farByType = [[], [], []];
       var replaced = 0;
 
+      var gpuMaxAniso = 16;
+      if (api.graphics && api.graphics.renderer && api.graphics.renderer.capabilities && api.graphics.renderer.capabilities.getMaxAnisotropy) {
+        gpuMaxAniso = Math.max(4, Math.min(16, api.graphics.renderer.capabilities.getMaxAnisotropy()));
+      }
+
       for (var s = 0; s < capturedTreeSlots.length; s++) {
         var slot = capturedTreeSlots[s];
         var typeIdx = s % MEADOW_TREE_TYPES.length;
         var spec = MEADOW_TREE_TYPES[typeIdx];
         var camDist = distXZ(slot.x, slot.z, 0, 7.5);
-        var isNear = camDist <= 55;
+        var isNear = camDist <= 125;
 
         if (isNear) {
           var srcHero = byUrl[spec.url];
@@ -1557,7 +1575,7 @@
           var sc = slot.height / Math.max(0.5, size.y);
           clone.scale.setScalar(sc);
           clone.position.set(0, -box.min.y * sc, 0);
-          styleMeadowTreeScene(THREE, clone, true);
+          styleMeadowTreeScene(THREE, clone, true, gpuMaxAniso);
 
           var anchor = new THREE.Group();
           anchor.name = slot.name + ' (Meadow ' + spec.id + ')';
@@ -1612,6 +1630,7 @@
             matsArr[j].depthWrite = true;
             matsArr[j].envMapIntensity = 0.55;
             if (typeof matsArr[j].roughness === 'number') matsArr[j].roughness = Math.max(matsArr[j].roughness, 0.85);
+            applyAnisotropyToMat(matsArr[j], gpuMaxAniso);
             matsArr[j].needsUpdate = true;
           }
 
@@ -1834,7 +1853,7 @@
       var maps = [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap, mat.emissiveMap, mat.bumpMap];
       for (var mi = 0; mi < maps.length; mi++) {
         var tex = maps[mi];
-        if (tex && typeof tex.anisotropy === 'number' && tex.anisotropy > opts.maxAniso) {
+        if (tex && typeof tex.anisotropy === 'number' && tex.anisotropy < opts.maxAniso) {
           tex.anisotropy = opts.maxAniso;
           tex.needsUpdate = true;
         }
@@ -1975,7 +1994,7 @@
             var mat = mats[mi];
             if (!mat || tunedMats.has(mat.uuid)) continue;
             tunedMats.add(mat.uuid);
-            optimizeSimpleMaterial(THREE, mat, { maxAniso: isNearSkyline ? 8 : 4 });
+            optimizeSimpleMaterial(THREE, mat, { maxAniso: isNearSkyline ? 16 : 8 });
           }
           if (obj.castShadow) stats.shadowCulled++;
           obj.castShadow = false;
@@ -2005,7 +2024,7 @@
           var mat = mats[mi];
           if (!mat || tunedMats.has(mat.uuid)) continue;
           tunedMats.add(mat.uuid);
-          optimizeSimpleMaterial(THREE, mat, { maxAniso: 4 });
+          optimizeSimpleMaterial(THREE, mat, { maxAniso: 12 });
         }
         if (obj.castShadow) stats.shadowCulled++;
         obj.castShadow = false;

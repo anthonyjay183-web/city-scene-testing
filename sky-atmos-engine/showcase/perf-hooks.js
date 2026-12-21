@@ -289,8 +289,8 @@
         if (g.grade.uniforms.uExposure && g.renderer) {
           g.grade.uniforms.uExposure.value = g.renderer.toneMappingExposure || 0.74;
         }
-        if (isIgpu && g.grade.uniforms.uSharpen) {
-          g.grade.uniforms.uSharpen.value = 0;
+        if (g.grade.uniforms.uSharpen) {
+          g.grade.uniforms.uSharpen.value = Math.max(g.grade.uniforms.uSharpen.value || 0, 0.3);
         }
       }
       if (g.bloom && !g.bloom.__skyQuarterWrapped && typeof g.bloom.setSize === 'function') {
@@ -400,16 +400,12 @@
     function enforceIgpuPreset() {
       if (!isIgpu || !g.preset) return false;
       var changed = false;
-      if (g.preset.smaa) {
-        g.preset.smaa = false;
+      if (typeof g.preset.aoScale === 'number' && g.preset.aoScale > 0.35) {
+        g.preset.aoScale = 0.35;
         changed = true;
       }
-      if (typeof g.preset.aoScale === 'number' && g.preset.aoScale > 0.25) {
-        g.preset.aoScale = 0.25;
-        changed = true;
-      }
-      if (typeof g.preset.reflectionScale === 'number' && g.preset.reflectionScale > 0.25) {
-        g.preset.reflectionScale = 0.25;
+      if (typeof g.preset.reflectionScale === 'number' && g.preset.reflectionScale > 0.35) {
+        g.preset.reflectionScale = 0.35;
         changed = true;
       }
       return changed;
