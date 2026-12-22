@@ -143,22 +143,14 @@ texture) gets vertex-colour materials at runtime.
 
 ### Asset layout / sizes
 
-Beach assets are broken up into base64 text chunks under
-`assets/beach/chunks/` (39 chunk files, each at most 3,030,000 bytes
-of text = 2,250,000 bytes of original data) so every piece can be
-pulled individually and no file approaches GitHub's 50 MB warning /
-100 MB reject limits. `assets/beach/chunks/manifest.json` records
-each original asset's path, size, SHA-256, MIME type and ordered
-chunk list; decoded concatenation reconstructs the original
-byte-for-byte (verified hash-identical for all 11 assets). The
-runtime loader in `index.html` (`__skyFetchChunkedAsset`) fetches
-and reassembles chunks into Blobs/ArrayBuffers for the model and
-sand-texture loaders, with size + SHA-256 checks, so a fresh
-clone/pull runs complete from any static server. Original asset
-total: 67,989,958 bytes (largest palm_tree.glb 18,310,496 in 9
-chunks; sand maps 21 chunks; props 9 chunks). `MANIFEST.sha256`
-covers every file in `sky-atmos-engine/` (size + SHA-256) for
-fresh-clone verification.
+Beach assets are broken up as separate, individually pullable files
+under `assets/beach/` (4 sand maps + 7 prop/palm GLBs). No file
+approaches GitHub limits — largest `palm_tree.glb` 18,310,496 bytes,
+then `sand_normal_gl_4k.jpg` 15,867,624; everything is under the
+25 MB preference and the 50 MB warning / 100 MB reject caps, so
+nothing is chunked and no reassembly loader is needed. Total Beach
+assets: 67,989,958 bytes. `MANIFEST.sha256` covers every file in
+`sky-atmos-engine/` (size + SHA-256) for fresh-clone verification.
 
 ### Run / verify
 

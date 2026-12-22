@@ -25,14 +25,21 @@
     <link rel="preload" as="fetch" type="model/gltf-binary" href="assets/trees/fir_sapling_lod.glb" data-sky-asset="assets/trees/fir_sapling_lod.glb" />
     <link rel="preload" as="fetch" type="model/gltf-binary" href="assets/bushes/fern_02.glb" data-sky-asset="assets/bushes/fern_02.glb" />
     <link rel="alternate" type="text/javascript" href="assets/models-data.js" data-sky-models-data />
-    <!-- Beach assets (Coast Sand 02 4K + props/palm, credits in CREDITS.md)
-         are broken into base64 text chunks under assets/beach/chunks/
-         so each piece can be pulled individually and no file
-         approaches GitHub size limits. manifest.json lists every
-         asset (size, sha256, chunk files); the chunk loader in the
-         model-loading script below fetches and reassembles them
-         into Blobs/ArrayBuffers at runtime. -->
-    <link rel="alternate" type="application/json" href="assets/beach/chunks/manifest.json" data-sky-beach-chunks />
+    <!-- Beach assets (Coast Sand 02 4K + props/palm, credits in CREDITS.md):
+         declared as real references; the Beach build fetches these
+         relative hrefs. Each asset is a separate file under
+         assets/beach/ so it can be pulled individually. -->
+    <link rel="alternate" type="model/gltf-binary" href="assets/beach/beach_umbrella.glb" data-sky-asset="assets/beach/beach_umbrella.glb" />
+    <link rel="alternate" type="model/gltf-binary" href="assets/beach/beach_chair.glb" data-sky-asset="assets/beach/beach_chair.glb" />
+    <link rel="alternate" type="model/gltf-binary" href="assets/beach/beach_ball_free_download.glb" data-sky-asset="assets/beach/beach_ball_free_download.glb" />
+    <link rel="alternate" type="model/gltf-binary" href="assets/beach/volleyball_net_no_texture.glb" data-sky-asset="assets/beach/volleyball_net_no_texture.glb" />
+    <link rel="alternate" type="image/jpeg" href="assets/beach/sand_diff_4k.jpg" data-sky-asset="assets/beach/sand_diff_4k.jpg" />
+    <link rel="alternate" type="image/jpeg" href="assets/beach/sand_normal_gl_4k.jpg" data-sky-asset="assets/beach/sand_normal_gl_4k.jpg" />
+    <link rel="alternate" type="image/jpeg" href="assets/beach/sand_rough_4k.jpg" data-sky-asset="assets/beach/sand_rough_4k.jpg" />
+    <link rel="alternate" type="image/jpeg" href="assets/beach/sand_ao_4k.jpg" data-sky-asset="assets/beach/sand_ao_4k.jpg" />
+    <link rel="alternate" type="model/gltf-binary" href="assets/beach/sand_castle_from_poly_by_google.glb" data-sky-asset="assets/beach/sand_castle_from_poly_by_google.glb" />
+    <link rel="alternate" type="model/gltf-binary" href="assets/beach/floaties.glb" data-sky-asset="assets/beach/floaties.glb" />
+    <link rel="alternate" type="model/gltf-binary" href="assets/beach/palm_tree.glb" data-sky-asset="assets/beach/palm_tree.glb" />
     <!-- City road PBR: "American Road" by jimbogies (CC BY
          4.0, see assets/city/american-road-LICENSE-CREDIT.txt)
          -- plain-lane crop of its RoadLines maps, made
@@ -774,194 +781,6 @@
           return bytes.buffer;
         }
 
-
-        // ---- Chunked Beach assets (base64 text chunks) ----
-        // Beach binaries (Coast Sand 02 4K maps, prop/palm GLBs) ship
-        // as base64 text chunks under assets/beach/chunks/ so every
-        // file stays small and individually pullable. This loader
-        // fetches an asset's chunks, decodes and concatenates them
-        // back into the exact original bytes (size checked, SHA-256
-        // verified where crypto.subtle is available), and caches the
-        // result. Manifest: assets/beach/chunks/manifest.json.
-        var CHUNKED_ASSETS = {
-                  "assets/beach/sand_diff_4k.jpg": {
-                            "size": 10132736,
-                            "sha256": "53e8d16ab3bd4100d75a71eb79b17e9d6c3a0464a530883057af24ba73bf7262",
-                            "mime": "image/jpeg",
-                            "chunks": [
-                                      "assets/beach/chunks/sand_diff_4k.jpg.000.b64",
-                                      "assets/beach/chunks/sand_diff_4k.jpg.001.b64",
-                                      "assets/beach/chunks/sand_diff_4k.jpg.002.b64",
-                                      "assets/beach/chunks/sand_diff_4k.jpg.003.b64",
-                                      "assets/beach/chunks/sand_diff_4k.jpg.004.b64"
-                            ]
-                  },
-                  "assets/beach/sand_normal_gl_4k.jpg": {
-                            "size": 15867624,
-                            "sha256": "24317543fd903822db8afc7ea4b263d329cec347b62985a34070bd0010b04c6e",
-                            "mime": "image/jpeg",
-                            "chunks": [
-                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.000.b64",
-                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.001.b64",
-                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.002.b64",
-                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.003.b64",
-                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.004.b64",
-                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.005.b64",
-                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.006.b64",
-                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.007.b64"
-                            ]
-                  },
-                  "assets/beach/sand_rough_4k.jpg": {
-                            "size": 5172282,
-                            "sha256": "cc499415410e9f7e7eb8b72d42d35e007a2caaefda0fde3d2cf727acfd651ced",
-                            "mime": "image/jpeg",
-                            "chunks": [
-                                      "assets/beach/chunks/sand_rough_4k.jpg.000.b64",
-                                      "assets/beach/chunks/sand_rough_4k.jpg.001.b64",
-                                      "assets/beach/chunks/sand_rough_4k.jpg.002.b64"
-                            ]
-                  },
-                  "assets/beach/sand_ao_4k.jpg": {
-                            "size": 9539784,
-                            "sha256": "9a87ef9b0b331edfa94db635f61c91234feba950b12261339ce7278ad474bf52",
-                            "mime": "image/jpeg",
-                            "chunks": [
-                                      "assets/beach/chunks/sand_ao_4k.jpg.000.b64",
-                                      "assets/beach/chunks/sand_ao_4k.jpg.001.b64",
-                                      "assets/beach/chunks/sand_ao_4k.jpg.002.b64",
-                                      "assets/beach/chunks/sand_ao_4k.jpg.003.b64",
-                                      "assets/beach/chunks/sand_ao_4k.jpg.004.b64"
-                            ]
-                  },
-                  "assets/beach/beach_umbrella.glb": {
-                            "size": 149800,
-                            "sha256": "aebb92938adc8c4fefd0080e8da010c028e0c6649459b2c289da84081e79105a",
-                            "mime": "model/gltf-binary",
-                            "chunks": [
-                                      "assets/beach/chunks/beach_umbrella.glb.000.b64"
-                            ]
-                  },
-                  "assets/beach/beach_chair.glb": {
-                            "size": 7299952,
-                            "sha256": "e0fdb9c033b115b5adc099f3cb864d3f386919fc54894acc07c717668edd5695",
-                            "mime": "model/gltf-binary",
-                            "chunks": [
-                                      "assets/beach/chunks/beach_chair.glb.000.b64",
-                                      "assets/beach/chunks/beach_chair.glb.001.b64",
-                                      "assets/beach/chunks/beach_chair.glb.002.b64",
-                                      "assets/beach/chunks/beach_chair.glb.003.b64"
-                            ]
-                  },
-                  "assets/beach/beach_ball_free_download.glb": {
-                            "size": 60040,
-                            "sha256": "e55453aeaf6e036483f143ba1e2907bac7fbea0b1d6f3db7ef9abf5d48a6cfd1",
-                            "mime": "model/gltf-binary",
-                            "chunks": [
-                                      "assets/beach/chunks/beach_ball_free_download.glb.000.b64"
-                            ]
-                  },
-                  "assets/beach/volleyball_net_no_texture.glb": {
-                            "size": 649244,
-                            "sha256": "27c33a8b3de540e233ec1f72d5c1160e7a2d9d0522622f52c5298239022b4de1",
-                            "mime": "model/gltf-binary",
-                            "chunks": [
-                                      "assets/beach/chunks/volleyball_net_no_texture.glb.000.b64"
-                            ]
-                  },
-                  "assets/beach/sand_castle_from_poly_by_google.glb": {
-                            "size": 85848,
-                            "sha256": "6476f049c81413d9c047df7d90ee964a631434deb515469574f6b24fcc405ac1",
-                            "mime": "model/gltf-binary",
-                            "chunks": [
-                                      "assets/beach/chunks/sand_castle_from_poly_by_google.glb.000.b64"
-                            ]
-                  },
-                  "assets/beach/floaties.glb": {
-                            "size": 721652,
-                            "sha256": "235f6682d1f17e4cdca5bbf062d4bf7c2c3c406437f5d81b4c77f03ae3a71f68",
-                            "mime": "model/gltf-binary",
-                            "chunks": [
-                                      "assets/beach/chunks/floaties.glb.000.b64"
-                            ]
-                  },
-                  "assets/beach/palm_tree.glb": {
-                            "size": 18310496,
-                            "sha256": "59a4074f791662326274a497e945eb70a2bbf4105e9dc28f24934a7729b11e1b",
-                            "mime": "model/gltf-binary",
-                            "chunks": [
-                                      "assets/beach/chunks/palm_tree.glb.000.b64",
-                                      "assets/beach/chunks/palm_tree.glb.001.b64",
-                                      "assets/beach/chunks/palm_tree.glb.002.b64",
-                                      "assets/beach/chunks/palm_tree.glb.003.b64",
-                                      "assets/beach/chunks/palm_tree.glb.004.b64",
-                                      "assets/beach/chunks/palm_tree.glb.005.b64",
-                                      "assets/beach/chunks/palm_tree.glb.006.b64",
-                                      "assets/beach/chunks/palm_tree.glb.007.b64",
-                                      "assets/beach/chunks/palm_tree.glb.008.b64"
-                            ]
-                  }
-        };
-        var chunkedCache = {};
-        function fetchChunkText(chunkPath) {
-          var urls = candidates(chunkPath).map(function (c) { return c.url; });
-          if (urls.indexOf(chunkPath) < 0) urls.push(chunkPath);
-          var seq = Promise.reject(new Error('no candidate'));
-          urls.forEach(function (url) {
-            seq = seq.catch(function () {
-              return fetch(url).then(function (r) {
-                if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
-                return r.text();
-              });
-            });
-          });
-          return seq;
-        }
-        function fetchChunkedAsset(path) {
-          var entry = CHUNKED_ASSETS[path];
-          if (!entry) return Promise.reject(new Error('Not a chunked asset: ' + path));
-          if (!chunkedCache[path]) {
-            chunkedCache[path] = Promise.all(entry.chunks.map(fetchChunkText))
-              .then(function (texts) {
-                var parts = texts.map(function (t) {
-                  return new Uint8Array(decodeBase64(t.replace(/\s+/g, '')));
-                });
-                var total = parts.reduce(function (n, p) { return n + p.length; }, 0);
-                if (total !== entry.size) {
-                  throw new Error('Chunked asset size mismatch for ' + path +
-                    ': got ' + total + ', expected ' + entry.size);
-                }
-                var out = new Uint8Array(total);
-                var off = 0;
-                parts.forEach(function (p) { out.set(p, off); off += p.length; });
-                var buf = out.buffer;
-                if (window.crypto && crypto.subtle && crypto.subtle.digest) {
-                  return crypto.subtle.digest('SHA-256', buf).then(function (hash) {
-                    var hex = Array.prototype.map.call(new Uint8Array(hash),
-                      function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-                    if (hex !== entry.sha256) {
-                      throw new Error('Chunked asset SHA-256 mismatch for ' + path);
-                    }
-                    return buf;
-                  });
-                }
-                return buf;
-              })
-              .catch(function (err) {
-                delete chunkedCache[path];
-                throw err;
-              });
-          }
-          return chunkedCache[path];
-        }
-        window.__SKY_CHUNKED_ASSETS__ = CHUNKED_ASSETS;
-        window.__skyFetchChunkedAsset = fetchChunkedAsset;
-        window.__skyFetchChunkedBlob = function (path) {
-          var entry = CHUNKED_ASSETS[path];
-          return fetchChunkedAsset(path).then(function (buf) {
-            return new Blob([buf], { type: entry ? entry.mime : 'application/octet-stream' });
-          });
-        };
-
         window.__skyAssetCandidates = candidates;
         window.__skyLoadModel = function (loader, path, onLoad, onProgress, onError, options) {
           // options.optional: asset deliberately absent from some
@@ -1020,15 +839,6 @@
             }
           }
           try {
-            if (CHUNKED_ASSETS[path]) {
-              attempted.push('assets/beach/chunks/ (' +
-                CHUNKED_ASSETS[path].chunks.length + ' base64 chunks)');
-              fetchChunkedAsset(path)
-                .then(function (buf) { return parseBuffer(loader, buf); })
-                .then(deliver)
-                .catch(function (err) { if (!loaded) fail(err); });
-              return;
-            }
             var seq = Promise.resolve();
             candidates(path).forEach(function (candidate) {
               seq = seq.then(function () {
@@ -16450,31 +16260,7 @@
             // Decode off the main thread where possible: identical
             // pixels, no canvas-draw jank. premultiplyAlpha:'none'
             // keeps packed alpha channels (roughness/height) exact.
-            if (window.__skyFetchChunkedBlob &&
-                window.__SKY_CHUNKED_ASSETS__ &&
-                window.__SKY_CHUNKED_ASSETS__[url]) {
-              // Chunked sand map: reassemble the base64 chunks into
-              // the exact original JPEG bytes, then decode as below.
-              window.__skyFetchChunkedBlob(url)
-                .then(function (blob) {
-                  if (typeof createImageBitmap === 'function') {
-                    try {
-                      return createImageBitmap(blob, { premultiplyAlpha: 'none' });
-                    } catch (e) {
-                      return createImageBitmap(blob);
-                    }
-                  }
-                  return new Promise(function (resolve, reject) {
-                    var img = new Image();
-                    var objUrl = URL.createObjectURL(blob);
-                    img.onload = function () { URL.revokeObjectURL(objUrl); resolve(img); };
-                    img.onerror = function (e) { URL.revokeObjectURL(objUrl); reject(e); };
-                    img.src = objUrl;
-                  });
-                })
-                .then(function (bmp) { tex.image = bmp; tex.needsUpdate = true; note(bmp); })
-                .catch(noteFail);
-            } else if (typeof fetch === 'function' && typeof createImageBitmap === 'function') {
+            if (typeof fetch === 'function' && typeof createImageBitmap === 'function') {
               fetch(resolved)
                 .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
                 .then(function (blob) {

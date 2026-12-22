@@ -71,37 +71,28 @@ Full detail in `CHANGELOG.md`. Headlines:
   castle, floaties and the realistic palm tree, original GLBs as
   supplied, CC BY 4.0 — credits in `CREDITS.md`, retain them.
 
-### Beach asset layout (broken up, individually pullable)
+### Beach asset layout (individually pullable)
 
-Every Beach binary asset is broken into base64 text chunks under
-`assets/beach/chunks/` — no monolithic bundle and no large binary
-files: each chunk is at most 3,030,000 bytes of text (2,250,000 bytes
-of original data), so every file can be pulled individually and
-nothing approaches GitHub's 50 MB warning / 100 MB reject limits.
-`assets/beach/chunks/manifest.json` lists every asset with its
-original path, size, SHA-256, MIME type and ordered chunk files;
-concatenating the decoded chunks reconstructs the original asset
-byte-for-byte. At runtime the chunk loader in `index.html`
-(`__skyFetchChunkedAsset`) fetches an asset's chunks, reassembles
-them into a Blob/ArrayBuffer (size checked, SHA-256 verified where
-`crypto.subtle` is available) and hands the exact original bytes to
-the model/texture loaders — a fresh clone/pull runs as-is from any
-static server. `MANIFEST.sha256` lists size + SHA-256 for every file
-in this folder so a fresh clone/pull can be verified byte-for-byte.
+Every Beach asset is a separate file under `assets/beach/` — no
+monolithic bundle and no chunking: the largest file is
+`palm_tree.glb` at 18.3 MB, under GitHub's 50 MB warning / 100 MB
+reject limits (all others ≤ 15.9 MB), so each file can be pulled on
+its own. `MANIFEST.sha256` lists size + SHA-256 for every file in
+this folder so a fresh clone/pull can be verified byte-for-byte.
 
-| Original asset | Size (bytes) | Chunks |
-| --- | ---: | ---: |
-| `assets/beach/palm_tree.glb` | 18,310,496 | 9 |
-| `assets/beach/sand_normal_gl_4k.jpg` | 15,867,624 | 8 |
-| `assets/beach/sand_diff_4k.jpg` | 10,132,736 | 5 |
-| `assets/beach/sand_ao_4k.jpg` | 9,539,784 | 5 |
-| `assets/beach/beach_chair.glb` | 7,299,952 | 4 |
-| `assets/beach/sand_rough_4k.jpg` | 5,172,282 | 3 |
-| `assets/beach/floaties.glb` | 721,652 | 1 |
-| `assets/beach/volleyball_net_no_texture.glb` | 649,244 | 1 |
-| `assets/beach/beach_umbrella.glb` | 149,800 | 1 |
-| `assets/beach/sand_castle_from_poly_by_google.glb` | 85,848 | 1 |
-| `assets/beach/beach_ball_free_download.glb` | 60,040 | 1 |
+| File | Size |
+| --- | ---: |
+| `assets/beach/palm_tree.glb` | 18,310,496 |
+| `assets/beach/sand_normal_gl_4k.jpg` | 15,867,624 |
+| `assets/beach/sand_diff_4k.jpg` | 10,132,736 |
+| `assets/beach/sand_ao_4k.jpg` | 9,539,784 |
+| `assets/beach/beach_chair.glb` | 7,299,952 |
+| `assets/beach/sand_rough_4k.jpg` | 5,172,282 |
+| `assets/beach/floaties.glb` | 721,652 |
+| `assets/beach/volleyball_net_no_texture.glb` | 649,244 |
+| `assets/beach/beach_umbrella.glb` | 149,800 |
+| `assets/beach/sand_castle_from_poly_by_google.glb` | 85,848 |
+| `assets/beach/beach_ball_free_download.glb` | 60,040 |
 
 ## Credits (required)
 
