@@ -2990,6 +2990,12 @@
             spawn: { x: 0, y: 2, z: 5, yaw: 0, pitch: 0 },
           },
           {
+            id: 'beach', label: 'Beach',
+            blurb: 'Coastal baseplate — dry & wet sand slope, dune terrace, shallow shoreline & plinth',
+            systems: { terrain: 0, grass: 0, flora: 0, water: 0, world: 0, beach: 1 },
+            spawn: { x: -424, y: 5.5, z: 54, yaw: -0.51, pitch: -0.09 },
+          },
+          {
             // City canvas: its own 176x176m baseplate centred at
             // x=400, well away from the authored Meadow map
             // (124m, centred on the origin). The plate itself is
@@ -3128,7 +3134,7 @@
         btn.type = 'button';
         btn.setAttribute('aria-haspopup', 'menu');
         btn.setAttribute('aria-expanded', 'false');
-        btn.title = 'Switch scene: Meadow or City (T toggles). Only the active scene renders.';
+        btn.title = 'Switch scene: Meadow, Beach, or City (T cycles). Only the active scene renders.';
         btn.style.cssText =
           'min-height:32px;padding:6px 14px;border-radius:6px;cursor:pointer;' +
           'background:rgba(0,0,0,0.85);color:#4ade80;' +
@@ -3161,7 +3167,7 @@
         });
         var foot = document.createElement('div');
         foot.style.cssText = 'padding:4px 10px 3px;color:#4d7c5f;font-size:10px';
-        foot.textContent = 'T toggles Meadow/City · V cycles City views · editor objects live in Meadow · Bench @ locked Q0 per scene';
+        foot.textContent = 'T cycles Meadow/Beach/City · V cycles scene views · WASD + mouse fly freely · Bench @ locked Q0 per scene';
         menu.appendChild(foot);
         wrap.appendChild(menu);
         wrap.appendChild(btn);
@@ -3239,6 +3245,22 @@
             if (setScene(next.id)) event.preventDefault();
           }
         });
+
+        // Optional ?scene=beach deep-link after initial boot/warmup completes
+        try {
+          var initScene = new URLSearchParams(window.location.search).get('scene');
+          if (initScene && initScene !== 'meadow' && initScene !== 'city' && byId[initScene]) {
+            var initTries = 0;
+            var initTimer = setInterval(function () {
+              initTries++;
+              if (initTries > 240) { clearInterval(initTimer); return; }
+              if (window.__SKY_CAMERA_CONTROL__ && window.__SKY_ENV__ &&
+                  window.__SKY_ENV__.__diag && !blocked()) {
+                if (setScene(initScene)) clearInterval(initTimer);
+              }
+            }, 250);
+          }
+        } catch (e) {}
       })();
     </script>
     <script>
@@ -3338,6 +3360,18 @@
           window.__SKY_CLOUD_COVER__ = window.__SKY_CLOUD_COVER_PCT__ >= 100;
         })();
         var PRESETS = {
+          beach: [
+            { name: 'Shoreline', view: lookView(-424, 5.5, 54, -396, 0.3, 4),
+              caption: 'Shoreline — wet/dry sand slope, swash foam edge & coastal baseplate' },
+            { name: 'Overview', view: lookView(-400, 74, 152, -400, -0.5, -4),
+              caption: 'Overview — full 200x160m beach baseplate slab & seabed profile' },
+            { name: 'Swash close', view: lookView(-412, 1.85, 24.5, -392, 0.02, 15.5),
+              caption: 'Swash close — damp intertidal sand sheen & gentle wave edge' },
+            { name: 'Dry beach', view: lookView(-448, 2.8, -14, -372, 0.4, 14),
+              caption: 'Dry beach — wide buildable upper sand terrace' },
+            { name: 'Dunes edge', view: lookView(-400, 8.2, -68, -400, 0.1, 22),
+              caption: 'Dunes edge — backshore terrace looking down toward the water' },
+          ],
           city: [
             { name: 'Downtown', view: lookView(411, 7.0, 50, 384, 12, -38),
               caption: 'Downtown — dense block, photo facades, cars, wet street' },
@@ -3358,6 +3392,7 @@
           ],
         };
         var SCENE_CAPTION = {
+          beach: 'Beach baseplate — WASD + Space/Shift + mouse look · V = views · T = next scene',
           city: 'City — V = views · Bench @ Q0 · credits: props/buildings/cars in assets/city/*-LICENSE-CREDIT.txt',
         };
 
@@ -14710,6 +14745,799 @@
           // must survive scene switches all session (cheap:
           // cached meshes, no traverse after first build).
         }, 500);
+      })();
+    </script>
+    <script>
+      // Beach scene baseplate (200x160m coastal slab centred at x=-400, z=0).
+      // Isolated from Meadow and City: hidden with zero animation/cost outside
+      // Beach, reuses the engine's shared sky/clouds/sun, renderer, and exact
+      // WASD + Space/Shift + Arrow + mouse-look camera controls.
+      (function () {
+        var BEACH_X = -400;
+        var BEACH_W = 200;
+        var BEACH_D = 160;
+        var HALF_W = BEACH_W * 0.5;
+        var HALF_D = BEACH_D * 0.5;
+        var BASE_Y = -2.4;
+        var WATER_Y = 0.0;
+
+        var state = {
+          built: false,
+          x: BEACH_X,
+          z: 0,
+          width: BEACH_W,
+          depth: BEACH_D,
+          waterY: WATER_Y,
+          baseY: BASE_Y,
+          error: null,
+          group: null,
+          heightAt: beachHeight,
+        };
+        window.__SKY_BEACH__ = state;
+
+        var beachGroup = null;
+        var waterMat = null;
+        var waterSideMat = null;
+        var beachBounce = null;
+        var savedEnv = null;
+        var gradeApplied = false;
+        var clockStart = performance.now();
+
+        function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+        function lerp(a, b, t) { return a + (b - a) * t; }
+        function smoothstep(e0, e1, x) {
+          var t = clamp((x - e0) / (e1 - e0), 0, 1);
+          return t * t * (3 - 2 * t);
+        }
+
+        // Shoreline z contour in local beach coords (-100..+100 in x, -80..+80 in z).
+        // Negative z is backshore/dunes; positive z is ocean/seabed.
+        function shoreZAt(lx) {
+          return 17.5 +
+            Math.sin(lx * 0.028 + 0.4) * 5.2 +
+            Math.sin(lx * 0.067 - 1.1) * 2.1 +
+            Math.cos(lx * 0.015 + 2.0) * 2.6;
+        }
+
+        // World-space or local height at (x, z) — exposed on __SKY_BEACH__.heightAt.
+        function beachHeightLocal(lx, lz) {
+          var sz = shoreZAt(lx);
+          var dz = lz - sz; // < 0 landward, > 0 seaward
+
+          // Broad backshore-to-seabed profile anchored on dz = 0 => y = 0.
+          var h;
+          if (dz >= 0) {
+            // Smooth intertidal shelf dropping into gentle sandbars
+            var seaT = clamp(dz / 66, 0, 1);
+            h = -Math.pow(seaT, 0.88) * 1.72;
+            // Subtle offshore sandbar ridge
+            h += Math.exp(-Math.pow((dz - 24) / 10, 2)) * 0.14 *
+              (0.7 + 0.3 * Math.sin(lx * 0.055 + 0.6));
+          } else {
+            var landD = -dz;
+            // Foreshore swash slope (0..18m inland -> 0..0.52m)
+            var swash = smoothstep(0, 18, landD) * 0.52;
+            // Wide gentle dry-beach berm (18..58m inland -> +0.52..+1.52m)
+            var drySlope = smoothstep(14, 62, landD) * 0.96;
+            // Subtle dune terrace rise toward the backshore edge
+            var duneBand = smoothstep(50, 82, landD) * 0.88;
+            // Organic wind-sculpted dune undulations near backshore
+            var duneMask = smoothstep(44, 66, landD) * (1.0 - smoothstep(82, 98, landD));
+            var duneWave = (Math.sin(lx * 0.075 + 0.3) * 0.24 +
+              Math.cos(lx * 0.14 - lz * 0.08) * 0.14 +
+              Math.sin(lx * 0.032 + lz * 0.05) * 0.18) * duneMask;
+            h = swash + drySlope + duneBand + duneWave;
+          }
+
+          // Subtle large-scale beach micro-undulation so planes never look mathematical
+          var windRipple = Math.sin(lx * 0.11 + lz * 0.09) * 0.045 +
+            Math.cos(lx * 0.23 - lz * 0.19) * 0.022;
+          var flatMask = 1.0 - 0.55 * smoothstep(-6, 6, dz);
+          h += windRipple * flatMask * smoothstep(-2, 16, Math.abs(dz));
+
+          // Level backshore build pad strip (-80..-64) for future boardwalk/structures
+          var padBlend = 1.0 - smoothstep(-68, -56, lz);
+          if (padBlend > 0) {
+            var targetPad = 2.38 + Math.sin(lx * 0.03) * 0.05;
+            h = lerp(h, targetPad, padBlend * 0.72);
+          }
+
+          return h;
+        }
+
+        function beachHeight(wx, wz) {
+          return beachHeightLocal(wx - BEACH_X, wz);
+        }
+
+        function rng(seed) {
+          var t = seed >>> 0;
+          return function () {
+            t |= 0; t = (t + 1831565813) | 0;
+            var n = Math.imul(t ^ (t >>> 15), 1 | t);
+            n = (n + Math.imul(n ^ (n >>> 7), 61 | n)) ^ n;
+            return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
+          };
+        }
+
+        function makeCanvasTex(CanvasTexture, w, h, colorSpace, repeatX, repeatY, maxAniso, draw) {
+          var canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          draw(canvas.getContext('2d'), w, h);
+          var tex = new CanvasTexture(canvas);
+          if (colorSpace !== null) tex.colorSpace = colorSpace;
+          tex.wrapS = 1000; // RepeatWrapping
+          tex.wrapT = 1000;
+          tex.repeat.set(repeatX, repeatY);
+          tex.anisotropy = Math.min(8, maxAniso || 8);
+          tex.needsUpdate = true;
+          return tex;
+        }
+
+        // Seamless-feeling stratified sandstone/limestone plinth wall texture
+        function drawPlinthSide(ctx, w, h) {
+          var rand = rng(4207);
+          var grad = ctx.createLinearGradient(0, 0, 0, h);
+          grad.addColorStop(0.0, '#d8c59e');
+          grad.addColorStop(0.22, '#c7b089');
+          grad.addColorStop(0.50, '#9e8d76');
+          grad.addColorStop(0.78, '#787166');
+          grad.addColorStop(1.0, '#5a564f');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+
+          // Horizontal sedimentary strata lines
+          for (var y = 0; y < h; y += 6) {
+            var alpha = 0.05 + rand() * 0.14;
+            var dark = rand() < 0.55;
+            ctx.fillStyle = dark
+              ? 'rgba(54,46,36,' + alpha.toFixed(2) + ')'
+              : 'rgba(235,222,196,' + (alpha * 0.85).toFixed(2) + ')';
+            var bandH = 2 + Math.floor(rand() * 5);
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            for (var x = 0; x <= w; x += 64) {
+              ctx.lineTo(x, y + Math.sin((x / w) * Math.PI * 2 * (1 + (y % 3)) + y * 0.1) * 3.5);
+            }
+            ctx.lineTo(w, y + bandH);
+            ctx.lineTo(0, y + bandH);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Fine stone speckle & moisture weathering
+          for (var i = 0; i < 14000; i++) {
+            var sx = rand() * w;
+            var sy = rand() * h;
+            var sz = 0.8 + rand() * 2.2;
+            ctx.fillStyle = rand() < 0.5
+              ? 'rgba(62,55,46,' + (0.08 + rand() * 0.18).toFixed(2) + ')'
+              : 'rgba(238,226,204,' + (0.06 + rand() * 0.14).toFixed(2) + ')';
+            ctx.fillRect(sx, sy, sz, sz);
+          }
+
+          // Crisp sandy lip highlight along the top edge
+          ctx.fillStyle = 'rgba(246,236,214,0.45)';
+          ctx.fillRect(0, 0, w, 6);
+        }
+
+        // Seamless tileable sand albedo (quartz grain, warm patches, micro shell flecks)
+        function drawSandAlbedo(ctx, w, h) {
+          var rand = rng(7112);
+          ctx.fillStyle = '#e7d7b7';
+          ctx.fillRect(0, 0, w, h);
+
+          // Broad seamless tonal drift patches (wrap across tile edges)
+          for (var i = 0; i < 65; i++) {
+            var px = rand() * w, py = rand() * h;
+            var rx = 45 + rand() * 140, ry = 22 + rand() * 68;
+            var tone = rand() < 0.5
+              ? 'rgba(206,184,144,' + (0.08 + rand() * 0.12).toFixed(2) + ')'
+              : 'rgba(247,238,218,' + (0.08 + rand() * 0.12).toFixed(2) + ')';
+            for (var ox = -w; ox <= w; ox += w) {
+              for (var oy = -h; oy <= h; oy += h) {
+                var dx = px + ox, dy = py + oy;
+                if (dx < -rx || dx > w + rx || dy < -ry || dy > h + ry) continue;
+                var g = ctx.createRadialGradient(dx, dy, 0, dx, dy, rx);
+                g.addColorStop(0, tone);
+                g.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = g;
+                ctx.fillRect(dx - rx, dy - ry, rx * 2, ry * 2);
+              }
+            }
+          }
+
+          // Subtle wind-ripple brightness bands (periodic along Y & X)
+          for (var y = 0; y < h; y += 2) {
+            var v = Math.sin((y / h) * Math.PI * 2 * 12) * 0.5 +
+              Math.sin((y / h) * Math.PI * 2 * 24 + 1.2) * 0.25;
+            if (Math.abs(v) < 0.04) continue;
+            ctx.fillStyle = v > 0
+              ? 'rgba(255,248,232,' + (v * 0.085).toFixed(3) + ')'
+              : 'rgba(176,152,114,' + (-v * 0.09).toFixed(3) + ')';
+            ctx.fillRect(0, y, w, 2);
+          }
+
+          // Fine quartz grain + dark mineral + pale shell speckles
+          var colors = ['#d9c39b', '#efe3c8', '#c8b087', '#f7f0e0', '#b79e76', '#8d7a60'];
+          for (var j = 0; j < 42000; j++) {
+            var gx = rand() * w;
+            var gy = rand() * h;
+            var gs = 0.7 + rand() * 1.9;
+            var pick = rand();
+            var ci = pick < 0.94 ? Math.floor(rand() * 5) : 5;
+            ctx.globalAlpha = ci === 5 ? 0.42 : (0.28 + rand() * 0.42);
+            ctx.fillStyle = colors[ci];
+            ctx.fillRect(gx, gy, gs, gs);
+          }
+          // Tiny bright broken shell flecks
+          ctx.globalAlpha = 0.6;
+          for (var s = 0; s < 380; s++) {
+            ctx.fillStyle = rand() < 0.65 ? '#fbf6ea' : '#e6d3c2';
+            ctx.fillRect(rand() * w, rand() * h, 1.4 + rand() * 2.1, 1.0 + rand() * 1.6);
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Tileable ripple bump map (linear data)
+        function drawSandBump(ctx, w, h) {
+          var rand = rng(9201);
+          var img = ctx.createImageData(w, h);
+          var data = img.data;
+          for (var y = 0; y < h; y++) {
+            var vy = (y / h) * Math.PI * 2;
+            for (var x = 0; x < w; x++) {
+              var vx = (x / w) * Math.PI * 2;
+              var ripple =
+                Math.sin(vy * 12 + Math.sin(vx * 2) * 1.15) * 0.42 +
+                Math.sin(vy * 24 + Math.cos(vx * 3 + 0.7) * 0.9) * 0.22 +
+                Math.cos(vx * 4 + vy * 6) * 0.10;
+              var grain = (rand() - 0.5) * 0.28;
+              var val = Math.max(0, Math.min(255, Math.round(128 + (ripple + grain) * 68)));
+              var idx = (y * w + x) * 4;
+              data[idx] = val;
+              data[idx + 1] = val;
+              data[idx + 2] = val;
+              data[idx + 3] = 255;
+            }
+          }
+          ctx.putImageData(img, 0, 0);
+        }
+
+        // Build vertical skirt wall connecting a perimeter edge of beachHeightLocal down to BASE_Y
+        function buildSkirtGeo(BufferGeometry, BufferAttribute, side, segs) {
+          var pos = [];
+          var uv = [];
+          var indices = [];
+          for (var i = 0; i <= segs; i++) {
+            var t = i / segs;
+            var lx, lz;
+            if (side === 'back') { lx = lerp(HALF_W, -HALF_W, t); lz = -HALF_D; }
+            else if (side === 'front') { lx = lerp(-HALF_W, HALF_W, t); lz = HALF_D; }
+            else if (side === 'left') { lx = -HALF_W; lz = lerp(-HALF_D, HALF_D, t); }
+            else { lx = HALF_W; lz = lerp(HALF_D, -HALF_D, t); }
+            var topY = beachHeightLocal(lx, lz);
+            var uScale = (side === 'back' || side === 'front') ? (BEACH_W / 16) : (BEACH_D / 16);
+            pos.push(lx, topY, lz);
+            uv.push(t * uScale, 1);
+            pos.push(lx, BASE_Y, lz);
+            uv.push(t * uScale, 0);
+          }
+          for (var j = 0; j < segs; j++) {
+            var a = j * 2, b = a + 1, c = a + 2, d = a + 3;
+            indices.push(a, b, c, b, d, c);
+          }
+          var geo = new BufferGeometry();
+          geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+          geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+          geo.setIndex(indices);
+          geo.computeVertexNormals();
+          return geo;
+        }
+
+        // Build translucent water cutaway edge walls along left, right, and front edges where seabed < WATER_Y
+        function buildWaterSkirtGeo(BufferGeometry, BufferAttribute) {
+          var pos = [];
+          var uv = [];
+          var indices = [];
+          var vCount = 0;
+          function addEdge(lx0, lz0, lx1, lz1, segs) {
+            var startV = vCount;
+            for (var i = 0; i <= segs; i++) {
+              var t = i / segs;
+              var lx = lerp(lx0, lx1, t);
+              var lz = lerp(lz0, lz1, t);
+              var botY = Math.min(WATER_Y, beachHeightLocal(lx, lz));
+              pos.push(lx, WATER_Y, lz);
+              uv.push(t, 1);
+              pos.push(lx, botY, lz);
+              uv.push(t, 0);
+              vCount += 2;
+            }
+            for (var j = 0; j < segs; j++) {
+              var a = startV + j * 2, b = a + 1, c = a + 2, d = a + 3;
+              indices.push(a, b, c, b, d, c);
+            }
+          }
+          addEdge(-HALF_W, HALF_D, HALF_W, HALF_D, 80); // front (+z)
+          addEdge(-HALF_W, -HALF_D, -HALF_W, HALF_D, 64); // left (-x)
+          addEdge(HALF_W, HALF_D, HALF_W, -HALF_D, 64); // right (+x)
+          var geo = new BufferGeometry();
+          geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+          geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+          geo.setIndex(indices);
+          geo.computeVertexNormals();
+          return geo;
+        }
+
+        function captureCtors(env, scene) {
+          var diag = env.__diag;
+          if (!diag || !diag.terrain || !diag.grassGroup || !diag.sky || !diag.sun) return null;
+          var Mesh = diag.terrain.constructor;
+          var Group = diag.grassGroup.constructor;
+          var Plane = diag.terrain.geometry.constructor;
+          var BufferAttribute = diag.terrain.geometry.getAttribute('position').constructor;
+          var ShaderMaterial = diag.sky.material.constructor;
+          var Color = diag.terrain.material.color.constructor;
+          var Vector3 = diag.sun.position.constructor;
+          var BufferGeometry = null;
+          var Std = null;
+          var Box = null;
+          var CanvasTexture = null;
+          var colorSpace = null;
+          var Hemi = null;
+          scene.traverse(function (o) {
+            if (!Hemi && o.isHemisphereLight) Hemi = o.constructor;
+            if (!Std && o.isMesh && o.material && o.material.isMeshStandardMaterial) {
+              Std = o.material.constructor;
+            }
+            if (!Box && o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry') {
+              Box = o.geometry.constructor;
+            }
+            if (!CanvasTexture && o.material && o.material.map &&
+                o.material.map.isTexture && !o.material.map.isDataTexture) {
+              CanvasTexture = o.material.map.constructor;
+              colorSpace = o.material.map.colorSpace;
+            }
+          });
+          // Fallback: sample one editor box via engine helper and dispose it cleanly
+          if ((!Std || !Box || !CanvasTexture) && typeof env.createBoxMesh === 'function') {
+            var tmp = env.createBoxMesh();
+            if (!Std && tmp.material) Std = tmp.material.constructor;
+            if (!Box && tmp.geometry) Box = tmp.geometry.constructor;
+            if (!CanvasTexture && tmp.material && tmp.material.map) {
+              CanvasTexture = tmp.material.map.constructor;
+              colorSpace = tmp.material.map.colorSpace;
+            }
+            if (tmp.geometry && tmp.geometry.dispose) tmp.geometry.dispose();
+            if (tmp.material && tmp.material.dispose) tmp.material.dispose();
+          }
+          // Derive BufferGeometry from terrain's prototype chain safely
+          var geoProto = Object.getPrototypeOf(Object.getPrototypeOf(diag.terrain.geometry));
+          if (geoProto && geoProto.constructor) BufferGeometry = geoProto.constructor;
+          if (!BufferGeometry) BufferGeometry = Plane;
+          if (!Std || !Box || !CanvasTexture) return null;
+          return {
+            Mesh: Mesh,
+            Group: Group,
+            Plane: Plane,
+            Box: Box,
+            BufferGeometry: BufferGeometry,
+            BufferAttribute: BufferAttribute,
+            Std: Std,
+            ShaderMaterial: ShaderMaterial,
+            CanvasTexture: CanvasTexture,
+            colorSpace: colorSpace,
+            Color: Color,
+            Vector3: Vector3,
+            Hemi: Hemi,
+          };
+        }
+
+        function buildBeach() {
+          if (state.built) return true;
+          var env = window.__SKY_ENV__;
+          var scene = window.__SKY_SCENE__;
+          var renderer = window.__SKY_RENDERER__;
+          if (!env || !env.__diag || !scene) return false;
+          var C = captureCtors(env, scene);
+          if (!C) return false;
+
+          var maxAniso = 8;
+          try {
+            if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) {
+              maxAniso = renderer.capabilities.getMaxAnisotropy();
+            }
+          } catch (e) {}
+
+          beachGroup = new C.Group();
+          beachGroup.name = 'BeachBaseplate';
+          beachGroup.position.set(BEACH_X, 0, 0);
+          beachGroup.visible = false;
+          scene.add(beachGroup);
+          state.group = beachGroup;
+
+          // ---- Procedural PBR textures ----
+          var sandTex = makeCanvasTex(C.CanvasTexture, 1024, 1024, C.colorSpace, 12, 10, maxAniso, drawSandAlbedo);
+          var sandBump = makeCanvasTex(C.CanvasTexture, 512, 512, null, 12, 10, maxAniso, drawSandBump);
+          var plinthTex = makeCanvasTex(C.CanvasTexture, 512, 256, C.colorSpace, 1, 1, maxAniso, drawPlinthSide);
+
+          // ---- Sculpted coastal sand terrain ----
+          var segX = 160, segZ = 128;
+          var sandGeo = new C.Plane(BEACH_W, BEACH_D, segX, segZ);
+          sandGeo.rotateX(-Math.PI / 2);
+          var posAttr = sandGeo.attributes.position;
+          var vCount = posAttr.count;
+          var colArr = new Float32Array(vCount * 3);
+          var colTmp = new C.Color();
+          var colDryHigh = new C.Color(0xf0e2c3);
+          var colDryMid = new C.Color(0xe6d2ad);
+          var colDamp = new C.Color(0xb89b72);
+          var colWet = new C.Color(0x8a704f);
+          var colBed = new C.Color(0x9fb0a4);
+          var colDeepBed = new C.Color(0x64838a);
+
+          for (var i = 0; i < vCount; i++) {
+            var lx = posAttr.getX(i);
+            var lz = posAttr.getZ(i);
+            var h = beachHeightLocal(lx, lz);
+            posAttr.setY(i, h);
+
+            // Height/shoreline-driven natural sand tone grading
+            var sz = shoreZAt(lx);
+            var dz = lz - sz;
+            if (h > 1.35) {
+              colTmp.copy(colDryMid).lerp(colDryHigh, smoothstep(1.35, 2.45, h));
+            } else if (h > 0.36) {
+              colTmp.copy(colDamp).lerp(colDryMid, smoothstep(0.36, 1.05, h));
+            } else if (h >= -0.08) {
+              colTmp.copy(colWet).lerp(colDamp, smoothstep(-0.08, 0.36, h));
+            } else {
+              colTmp.copy(colBed).lerp(colDeepBed, smoothstep(-0.20, -1.70, h));
+            }
+            // Subtle high-water mark band slightly landward of the mean tide
+            var tideMark = Math.exp(-Math.pow((dz + 4.8) / 1.9, 2)) * 0.14;
+            if (tideMark > 0.001) {
+              colTmp.lerp(colWet, tideMark);
+            }
+            colArr[i * 3] = colTmp.r;
+            colArr[i * 3 + 1] = colTmp.g;
+            colArr[i * 3 + 2] = colTmp.b;
+          }
+          posAttr.needsUpdate = true;
+          sandGeo.setAttribute('color', new C.BufferAttribute(colArr, 3));
+          sandGeo.computeVertexNormals();
+
+          var sandMat = new C.Std({
+            map: sandTex,
+            bumpMap: sandBump,
+            bumpScale: 0.06,
+            vertexColors: true,
+            roughness: 0.94,
+            metalness: 0.0,
+          });
+          sandMat.envMapIntensity = 0.42;
+          // Wet-sand sheen right along the intertidal swash band (world y: -0.05..+0.42)
+          sandMat.onBeforeCompile = function (shader) {
+            shader.vertexShader =
+              'varying vec3 vBeachWPos;\n' +
+              shader.vertexShader.replace(
+                '#include <worldpos_vertex>',
+                '#include <worldpos_vertex>\nvBeachWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+              );
+            shader.fragmentShader =
+              'varying vec3 vBeachWPos;\n' +
+              shader.fragmentShader.replace(
+                '#include <roughnessmap_fragment>',
+                '#include <roughnessmap_fragment>\n' +
+                'float _bWet = 1.0 - smoothstep(-0.04, 0.46, vBeachWPos.y);\n' +
+                'roughnessFactor = mix(roughnessFactor, 0.19, _bWet * 0.88);'
+              );
+          };
+          sandMat.customProgramCacheKey = function () { return 'sky-beach-sand-wet-v1'; };
+
+          var sandMesh = new C.Mesh(sandGeo, sandMat);
+          sandMesh.name = 'BeachSandTerrain';
+          sandMesh.castShadow = false;
+          sandMesh.receiveShadow = true;
+          sandMesh.userData.nonPickable = true;
+          beachGroup.add(sandMesh);
+
+          // ---- Baseplate plinth side walls & bottom cap ----
+          var plinthMat = new C.Std({
+            map: plinthTex,
+            roughness: 0.92,
+            metalness: 0.0,
+          });
+          plinthMat.envMapIntensity = 0.28;
+          ['back', 'front', 'left', 'right'].forEach(function (side) {
+            var wallGeo = buildSkirtGeo(C.BufferGeometry, C.BufferAttribute, side, 64);
+            var wall = new C.Mesh(wallGeo, plinthMat);
+            wall.name = 'BeachPlinth_' + side;
+            wall.castShadow = false;
+            wall.receiveShadow = true;
+            wall.userData.nonPickable = true;
+            beachGroup.add(wall);
+          });
+
+          var bottomGeo = new C.Plane(BEACH_W, BEACH_D);
+          bottomGeo.rotateX(Math.PI / 2);
+          var bottomMat = new C.Std({ color: 0x524e47, roughness: 1.0, metalness: 0.0 });
+          var bottom = new C.Mesh(bottomGeo, bottomMat);
+          bottom.name = 'BeachPlinthBottom';
+          bottom.position.set(0, BASE_Y, 0);
+          bottom.userData.nonPickable = true;
+          beachGroup.add(bottom);
+
+          // ---- Clean low weathered coastal retaining rim along the backshore edge ----
+          var rimMat = new C.Std({ color: 0x9f927e, roughness: 0.92, metalness: 0.0 });
+          rimMat.envMapIntensity = 0.25;
+          var backRim = new C.Mesh(new C.Box(BEACH_W, 0.34, 0.85), rimMat);
+          backRim.name = 'BeachBackshoreEdgeTrim';
+          backRim.position.set(0, 2.48, -HALF_D + 0.425);
+          backRim.castShadow = true;
+          backRim.receiveShadow = true;
+          backRim.userData.nonPickable = true;
+          beachGroup.add(backRim);
+
+          // ---- Subtle animated translucent coastal shoreline water plane ----
+          // Single lightweight shader pass with depth fade + soft animated swash foam.
+          var waterGeo = new C.Plane(BEACH_W, BEACH_D, 128, 96);
+          waterGeo.rotateX(-Math.PI / 2);
+          var wPos = waterGeo.attributes.position;
+          var depthArr = new Float32Array(wPos.count);
+          for (var wi = 0; wi < wPos.count; wi++) {
+            var wx = wPos.getX(wi);
+            var wz = wPos.getZ(wi);
+            depthArr[wi] = WATER_Y - beachHeightLocal(wx, wz); // > 0 underwater
+          }
+          waterGeo.setAttribute('aDepth', new C.BufferAttribute(depthArr, 1));
+
+          var sunDir = env.__diag.sun.position.clone().normalize();
+          waterMat = new C.ShaderMaterial({
+            transparent: true,
+            depthWrite: false,
+            uniforms: {
+              uTime: { value: 0 },
+              uSunDir: { value: sunDir },
+              uShallow: { value: new C.Color(0x52c4c2) },
+              uDeep: { value: new C.Color(0x16607d) },
+              uSky: { value: new C.Color(0xbce0f5) },
+              uFogColor: { value: new C.Color(0xd2e6f2) },
+              uFogDensity: { value: 0.00125 },
+            },
+            vertexShader: [
+              'attribute float aDepth;',
+              'uniform float uTime;',
+              'varying float vDepth;',
+              'varying vec3 vWorldPos;',
+              'varying vec3 vNormalW;',
+              'void main() {',
+              '  vDepth = aDepth;',
+              '  vec3 p = position;',
+              '  float mask = smoothstep(-0.08, 0.42, aDepth);',
+              '  float w1 = sin(p.x * 0.14 + p.z * 0.24 - uTime * 1.15) * 0.045;',
+              '  float w2 = sin(p.x * -0.22 + p.z * 0.36 - uTime * 1.65) * 0.022;',
+              '  float w3 = cos(p.x * 0.42 + p.z * 0.18 - uTime * 0.85) * 0.012;',
+              '  p.y += (w1 + w2 + w3) * mask;',
+              '  float dx = (cos(p.x * 0.14 + p.z * 0.24 - uTime * 1.15) * 0.14 * 0.045 - cos(p.x * -0.22 + p.z * 0.36 - uTime * 1.65) * 0.22 * 0.022) * mask;',
+              '  float dz = (cos(p.x * 0.14 + p.z * 0.24 - uTime * 1.15) * 0.24 * 0.045 + cos(p.x * -0.22 + p.z * 0.36 - uTime * 1.65) * 0.36 * 0.022) * mask;',
+              '  vNormalW = normalize(vec3(-dx * 2.2, 1.0, -dz * 2.2));',
+              '  vec4 wp = modelMatrix * vec4(p, 1.0);',
+              '  vWorldPos = wp.xyz;',
+              '  gl_Position = projectionMatrix * viewMatrix * wp;',
+              '}'
+            ].join('\n'),
+            fragmentShader: [
+              'uniform float uTime;',
+              'uniform vec3 uSunDir;',
+              'uniform vec3 uShallow;',
+              'uniform vec3 uDeep;',
+              'uniform vec3 uSky;',
+              'uniform vec3 uFogColor;',
+              'uniform float uFogDensity;',
+              'varying float vDepth;',
+              'varying vec3 vWorldPos;',
+              'varying vec3 vNormalW;',
+              'void main() {',
+              '  if (vDepth < -0.10) discard;',
+              '  // Subtle animated swash breathing along the water line',
+              '  float swash = sin(vWorldPos.x * 0.12 - uTime * 0.95) * 0.03 + sin(uTime * 1.35) * 0.045;',
+              '  float d = vDepth + swash;',
+              '  if (d < 0.0) discard;',
+              '  vec3 V = normalize(cameraPosition - vWorldPos);',
+              '  // Micro normal ripple detail',
+              '  float r1 = sin(vWorldPos.x * 1.7 + vWorldPos.z * 2.3 - uTime * 1.8);',
+              '  float r2 = cos(vWorldPos.x * 2.9 - vWorldPos.z * 1.9 + uTime * 1.3);',
+              '  vec3 N = normalize(vNormalW + vec3(r1 * 0.035, 0.0, r2 * 0.035));',
+              '  float ndv = max(dot(N, V), 0.0);',
+              '  float fres = 0.04 + 0.96 * pow(1.0 - ndv, 4.0);',
+              '  float deepT = smoothstep(0.0, 1.55, d);',
+              '  vec3 col = mix(uShallow, uDeep, deepT);',
+              '  col = mix(col, uSky, fres * 0.58);',
+              '  // Sun specular glints',
+              '  vec3 H = normalize(normalize(uSunDir) + V);',
+              '  float spec = pow(max(dot(N, H), 0.0), 180.0);',
+              '  col += vec3(1.0, 0.97, 0.90) * spec * 1.35;',
+              '  // Soft shoreline swash foam + faint secondary surf ripple',
+              '  float foamNoise = 0.6 + 0.4 * sin(vWorldPos.x * 0.95 + sin(vWorldPos.z * 0.7) * 1.8 - uTime * 1.4);',
+              '  float edgeFoam = (1.0 - smoothstep(0.0, 0.19, d)) * smoothstep(-0.01, 0.03, d) * foamNoise;',
+              '  float bandWave = fract(d * 2.4 + uTime * 0.28 + sin(vWorldPos.x * 0.08) * 0.16);',
+              '  float surfBand = smoothstep(0.84, 0.95, bandWave) * (1.0 - smoothstep(0.95, 1.0, bandWave)) * (1.0 - smoothstep(0.08, 0.78, d)) * foamNoise * 0.46;',
+              '  float foam = clamp(edgeFoam * 0.82 + surfBand, 0.0, 1.0);',
+              '  col = mix(col, vec3(0.94, 0.97, 0.99), foam);',
+              '  float alpha = clamp(smoothstep(0.0, 0.26, d) * 0.72 + deepT * 0.22 + foam * 0.45, 0.0, 0.94);',
+              '  // Match scene exponential horizon fog',
+              '  float dist = length(cameraPosition - vWorldPos);',
+              '  float fogF = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);',
+              '  col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));',
+              '  gl_FragColor = vec4(col, alpha);',
+              '  #include <tonemapping_fragment>',
+              '  #include <colorspace_fragment>',
+              '}'
+            ].join('\n'),
+          });
+
+          var waterMesh = new C.Mesh(waterGeo, waterMat);
+          waterMesh.name = 'BeachShallowWater';
+          waterMesh.position.set(0, WATER_Y, 0);
+          waterMesh.renderOrder = 2;
+          waterMesh.userData.nonPickable = true;
+          beachGroup.add(waterMesh);
+
+          // Translucent cutaway water sides matching the ocean edge of the baseplate
+          waterSideMat = new C.Std({
+            color: 0x248ea6,
+            roughness: 0.22,
+            metalness: 0.0,
+            transparent: true,
+            opacity: 0.56,
+            depthWrite: false,
+            side: 2, // DoubleSide
+          });
+          var waterSkirt = new C.Mesh(buildWaterSkirtGeo(C.BufferGeometry, C.BufferAttribute), waterSideMat);
+          waterSkirt.name = 'BeachWaterCutawaySides';
+          waterSkirt.renderOrder = 1;
+          waterSkirt.userData.nonPickable = true;
+          beachGroup.add(waterSkirt);
+
+          // Dedicated soft coastal hemisphere fill (Beach only)
+          if (C.Hemi) {
+            beachBounce = new C.Hemi(0xc8e4f5, 0xd8be92, 0.22);
+            beachBounce.name = 'BeachBounceFill';
+            beachBounce.visible = false;
+            scene.add(beachBounce);
+          }
+
+          state.built = true;
+          return true;
+        }
+
+        function applyBeachGrade(inBeach) {
+          var scene = window.__SKY_SCENE__;
+          var env = window.__SKY_ENV__;
+          var renderer = window.__SKY_RENDERER__;
+          if (!scene || !env || !env.__diag) return;
+          var sun = env.__diag.sun;
+
+          if (inBeach && !gradeApplied) {
+            gradeApplied = true;
+            savedEnv = {
+              fogColor: scene.fog && scene.fog.color && scene.fog.color.getHex ? scene.fog.color.getHex() : null,
+              fogDensity: scene.fog && typeof scene.fog.density === 'number' ? scene.fog.density : null,
+              sunPos: sun ? sun.position.clone() : null,
+              sunTargetPos: sun && sun.target ? sun.target.position.clone() : null,
+              shadowLeft: sun && sun.shadow && sun.shadow.camera ? sun.shadow.camera.left : null,
+              shadowRight: sun && sun.shadow && sun.shadow.camera ? sun.shadow.camera.right : null,
+              shadowTop: sun && sun.shadow && sun.shadow.camera ? sun.shadow.camera.top : null,
+              shadowBottom: sun && sun.shadow && sun.shadow.camera ? sun.shadow.camera.bottom : null,
+              shadowFar: sun && sun.shadow && sun.shadow.camera ? sun.shadow.camera.far : null,
+              shadowRadius: sun && sun.shadow ? sun.shadow.radius : null,
+            };
+            if (scene.fog) {
+              if (scene.fog.color && scene.fog.color.setHex) scene.fog.color.setHex(0xd2e6f2);
+              if (typeof scene.fog.density === 'number') scene.fog.density = 0.00125;
+            }
+            if (sun && savedEnv.sunPos) {
+              sun.position.set(BEACH_X + savedEnv.sunPos.x * 1.6, savedEnv.sunPos.y * 1.6, savedEnv.sunPos.z * 1.6);
+              if (sun.target) {
+                sun.target.position.set(BEACH_X, 0, 0);
+                sun.target.updateMatrixWorld();
+              }
+              if (sun.shadow && sun.shadow.camera) {
+                sun.shadow.camera.left = -120;
+                sun.shadow.camera.right = 120;
+                sun.shadow.camera.top = 100;
+                sun.shadow.camera.bottom = -100;
+                sun.shadow.camera.far = 260;
+                sun.shadow.camera.updateProjectionMatrix();
+                sun.shadow.radius = 2.6;
+              }
+              if (renderer && renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
+            }
+            if (beachBounce) beachBounce.visible = true;
+          } else if (!inBeach && gradeApplied && savedEnv) {
+            gradeApplied = false;
+            if (scene.fog) {
+              if (savedEnv.fogColor !== null && scene.fog.color && scene.fog.color.setHex) {
+                scene.fog.color.setHex(savedEnv.fogColor);
+              }
+              if (savedEnv.fogDensity !== null && typeof scene.fog.density === 'number') {
+                scene.fog.density = savedEnv.fogDensity;
+              }
+            }
+            if (sun && savedEnv.sunPos) {
+              sun.position.copy(savedEnv.sunPos);
+              if (sun.target && savedEnv.sunTargetPos) {
+                sun.target.position.copy(savedEnv.sunTargetPos);
+                sun.target.updateMatrixWorld();
+              }
+              if (sun.shadow && sun.shadow.camera && savedEnv.shadowLeft !== null) {
+                sun.shadow.camera.left = savedEnv.shadowLeft;
+                sun.shadow.camera.right = savedEnv.shadowRight;
+                sun.shadow.camera.top = savedEnv.shadowTop;
+                sun.shadow.camera.bottom = savedEnv.shadowBottom;
+                sun.shadow.camera.far = savedEnv.shadowFar;
+                sun.shadow.camera.updateProjectionMatrix();
+                sun.shadow.radius = savedEnv.shadowRadius;
+              }
+              if (renderer && renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
+            }
+            if (beachBounce) beachBounce.visible = false;
+            savedEnv = null;
+          }
+        }
+
+        function syncBeachVisibility() {
+          var inBeach = (window.__SKY_ACTIVE_SCENE__ || 'meadow') === 'beach';
+          if (inBeach && !state.built) {
+            try { buildBeach(); } catch (e) { state.error = String(e && e.message || e); }
+          }
+          if (beachGroup) beachGroup.visible = inBeach;
+          if (beachBounce) beachBounce.visible = inBeach;
+          applyBeachGrade(inBeach);
+        }
+
+        function hookSceneApply() {
+          if (window.__SKY_SCENE_APPLY__ && !window.__SKY_SCENE_APPLY__.__skyBeach) {
+            var orig = window.__SKY_SCENE_APPLY__;
+            var wrapped = function (d, flags) {
+              orig(d, flags);
+              syncBeachVisibility();
+            };
+            wrapped.__skyBeach = true;
+            window.__SKY_SCENE_APPLY__ = wrapped;
+          }
+        }
+
+        function animateBeach() {
+          requestAnimationFrame(animateBeach);
+          if (!state.built || !waterMat) return;
+          if ((window.__SKY_ACTIVE_SCENE__ || 'meadow') !== 'beach') return;
+          waterMat.uniforms.uTime.value = (performance.now() - clockStart) * 0.001;
+          var env = window.__SKY_ENV__;
+          if (env && env.__diag && env.__diag.sun && beachGroup) {
+            waterMat.uniforms.uSunDir.value.copy(env.__diag.sun.position).sub(beachGroup.position).normalize();
+          }
+        }
+
+        hookSceneApply();
+        var bootTries = 0;
+        var bootPoll = setInterval(function () {
+          bootTries++;
+          hookSceneApply();
+          try {
+            if (!state.built && buildBeach()) {
+              syncBeachVisibility();
+              clearInterval(bootPoll);
+              requestAnimationFrame(animateBeach);
+              return;
+            }
+          } catch (e) {
+            state.error = String(e && e.message || e);
+          }
+          if (bootTries > 240) clearInterval(bootPoll);
+        }, 250);
       })();
     </script>
     <script src="assets/app.js" onerror="window.__skyShowError && window.__skyShowError('The scene code (assets/app.js) failed to load. Check your connection and reload.')"></script>
