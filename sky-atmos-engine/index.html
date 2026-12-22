@@ -15420,8 +15420,8 @@
           var sharedDrift = { value: new C.Vector3(0, 0, 0) };
           var sharedCamDelta = { value: new C.Vector3(0, 0, 0) };
           var sharedElevRange = { value: { x: -0.05, y: 1.57 } };
-          var sharedFogColor = { value: new C.Color(0x799fcc) };
-          var sharedFogDensity = { value: 0.0022 };
+          var sharedFogColor = { value: new C.Color(0x9ab8d4) };
+          var sharedFogDensity = { value: 0.0072 };
 
           // ---- Sculpted coastal sand terrain ----
           var segX = 160, segZ = 128;
@@ -16071,8 +16071,8 @@
               sunTarget: sun && sun.target && sun.target.position ? { x: sun.target.position.x, y: sun.target.position.y, z: sun.target.position.z } : null,
             };
             if (scene.fog) {
-              if (scene.fog.color && scene.fog.color.setHex) scene.fog.color.setHex(0x799fcc);
-              if (typeof scene.fog.density === 'number') scene.fog.density = 0.0020;
+              if (scene.fog.color && scene.fog.color.setHex) scene.fog.color.setHex(0x9ab8d4);
+              if (typeof scene.fog.density === 'number') scene.fog.density = 0.0072;
             }
             if (skyU && skyU.uSunDir && skyU.uSunDir.value) {
               skyU.uSunDir.value.set(BEACH_SUN_X, BEACH_SUN_Y, BEACH_SUN_Z).normalize();
@@ -16180,14 +16180,259 @@
           }
         }
 
+        // ---- Beach depth-gated background motion blur + mild coastal mist post-pass ----
+        var beachPost = {
+          enabled: true,
+          active: false,
+          broken: false,
+          inPost: false,
+          frames: 0,
+          hasDepth: false,
+          error: null,
+        };
+        state.post = beachPost;
+
+        var bpRTCtor = null, bpTexType = null, bpFilter = null;
+        var bpRT = null, bpMat = null, bpScene = null;
+        var prevFwdX = 0, prevFwdY = 0, prevFwdZ = 1, hasPrevCam = false;
+        var smoothVx = 0, smoothVy = 0;
+
+        function buildBeachPost(renderer) {
+          var env = window.__SKY_ENV__;
+          var scene = window.__SKY_SCENE__;
+          if (!env || !env.__diag || !scene || !bpRTCtor) return false;
+          var diag = env.__diag;
+          if (!diag.sky || !diag.terrain) return false;
+          var size = renderer.getDrawingBufferSize({ x: 0, y: 0,
+            set: function (x, y) { this.x = x; this.y = y; return this; } });
+          var w = Math.max(2, size.x | 0), h = Math.max(2, size.y | 0);
+          bpRT = new bpRTCtor(w, h, {
+            type: bpTexType, minFilter: bpFilter, magFilter: bpFilter,
+            depthBuffer: true, stencilBuffer: false,
+          });
+          bpRT.texture.generateMipmaps = false;
+          try {
+            var dt = bpRT.texture.clone();
+            dt.isDepthTexture = true;
+            dt.format = 1026; // DepthFormat
+            dt.type = 1014;   // UnsignedIntType
+            dt.minFilter = dt.magFilter = 1003; // Nearest
+            dt.generateMipmaps = false;
+            if (dt.image) { dt.image.width = w; dt.image.height = h; }
+            dt.needsUpdate = true;
+            bpRT.depthTexture = dt;
+            beachPost.hasDepth = true;
+          } catch (e) {
+            bpRT.depthTexture = null;
+            beachPost.hasDepth = false;
+          }
+          var ShaderMat = diag.sky.material.constructor;
+          var MeshCtor = diag.terrain.constructor;
+          var PlaneCtor = diag.terrain.geometry.constructor;
+          var FogColorCtor = diag.sky.material.uniforms && diag.sky.material.uniforms.uHorizonColor && diag.sky.material.uniforms.uHorizonColor.value
+            ? diag.sky.material.uniforms.uHorizonColor.value.constructor : null;
+          var mistCol = FogColorCtor ? new FogColorCtor(0x9ab8d4) : { r: 0.32, g: 0.48, b: 0.66 };
+
+          bpMat = new ShaderMat({
+            uniforms: {
+              tDiffuse: { value: bpRT.texture },
+              tDepth: { value: bpRT.depthTexture },
+              uHasDepth: { value: beachPost.hasDepth ? 1.0 : 0.0 },
+              uRes: { value: { x: w, y: h } },
+              uNear: { value: 0.1 },
+              uFar: { value: 1000.0 },
+              uCamVel: { value: { x: 0.0, y: 0.0 } },
+              uFogColor: { value: mistCol },
+            },
+            depthTest: false,
+            depthWrite: false,
+            vertexShader: [
+              'varying vec2 vUv;',
+              'void main() {',
+              '  vUv = uv;',
+              '  gl_Position = vec4(position.xy, 0.0, 1.0);',
+              '}'
+            ].join('\n'),
+            fragmentShader: [
+              'uniform sampler2D tDiffuse;',
+              'uniform sampler2D tDepth;',
+              'uniform float uHasDepth;',
+              'uniform vec2 uRes;',
+              'uniform float uNear;',
+              'uniform float uFar;',
+              'uniform vec2 uCamVel;',
+              'uniform vec3 uFogColor;',
+              'varying vec2 vUv;',
+              'float linearZ(float d) {',
+              '  return (uNear * uFar) / max((uFar - uNear) * (1.0 - d) + uNear, 0.0001);',
+              '}',
+              'void main() {',
+              '  float bgMask = 0.0;',
+              '  float mistMask = 0.0;',
+              '  float uvBg = smoothstep(0.26, 0.56, vUv.y);',
+              '  float uvMist = smoothstep(0.32, 0.54, vUv.y) * (1.0 - smoothstep(0.62, 0.96, vUv.y) * 0.72);',
+              '  if (uHasDepth > 0.5) {',
+              '    float rawD = texture2D(tDepth, vUv).x;',
+              '    if (rawD <= 0.0001) {',
+              '      // Safe fallback if depth attachment is empty on a driver',
+              '      bgMask = uvBg;',
+              '      mistMask = uvMist * 0.44;',
+              '    } else if (rawD >= 0.9999) {',
+              '      // Sky & far horizon clouds',
+              '      bgMask = 1.0;',
+              '      mistMask = (1.0 - smoothstep(0.45, 0.88, vUv.y)) * 0.48 + 0.08;',
+              '    } else {',
+              '      float z = linearZ(rawD);',
+              '      bgMask = smoothstep(18.0, 92.0, z);',
+              '      mistMask = smoothstep(26.0, 165.0, z) * 0.52;',
+              '    }',
+              '  } else {',
+              '    bgMask = uvBg;',
+              '    mistMask = uvMist * 0.44;',
+              '  }',
+              '  // Clearly visible horizontal breeze motion blur + soft cross-axis DOF on background + dynamic camera pan blur',
+              '  vec2 mainDir = (vec2(0.0145, 0.0018) + uCamVel) * bgMask;',
+              '  float mainLen = length(mainDir);',
+              '  if (mainLen > 0.032) mainDir *= 0.032 / mainLen;',
+              '  vec2 softOrtho = vec2(-0.0022, 0.0048) * bgMask;',
+              '  vec3 col;',
+              '  if (bgMask < 0.01) {',
+              '    col = texture2D(tDiffuse, vUv).rgb;',
+              '  } else {',
+              '    // 10-tap directional motion sweep + 4 soft vertical DOF taps for silky filmic background blur',
+              '    vec3 sum = vec3(0.0);',
+              '    float wSum = 0.0;',
+              '    for (int i = 0; i < 10; i++) {',
+              '      float t = (float(i) / 9.0) * 2.0 - 1.0;',
+              '      float wt = exp(-t * t * 1.45);',
+              '      vec2 sUv = clamp(vUv + mainDir * t, vec2(0.001), vec2(0.999));',
+              '      sum += texture2D(tDiffuse, sUv).rgb * wt;',
+              '      wSum += wt;',
+              '    }',
+              '    sum += texture2D(tDiffuse, clamp(vUv + softOrtho, vec2(0.001), vec2(0.999))).rgb * 0.55;',
+              '    sum += texture2D(tDiffuse, clamp(vUv - softOrtho, vec2(0.001), vec2(0.999))).rgb * 0.55;',
+              '    sum += texture2D(tDiffuse, clamp(vUv + softOrtho * 0.48 + mainDir * 0.35, vec2(0.001), vec2(0.999))).rgb * 0.40;',
+              '    sum += texture2D(tDiffuse, clamp(vUv - softOrtho * 0.48 - mainDir * 0.35, vec2(0.001), vec2(0.999))).rgb * 0.40;',
+              '    wSum += 1.90;',
+              '    col = sum / wSum;',
+              '  }',
+              '  // Mild silky coastal fog blanket softening distant water & lower sky horizon',
+              '  vec3 softFog = mix(uFogColor, vec3(0.68, 0.74, 0.82), 0.28);',
+              '  col = mix(col, softFog, clamp(mistMask, 0.0, 0.54));',
+              '  gl_FragColor = vec4(max(col, 0.0), 1.0);',
+              '  #include <tonemapping_fragment>',
+              '  #include <colorspace_fragment>',
+              '}'
+            ].join('\n'),
+          });
+          var quad = new MeshCtor(new PlaneCtor(2, 2), bpMat);
+          quad.frustumCulled = false;
+          bpScene = new scene.constructor();
+          bpScene.add(quad);
+          return true;
+        }
+
+        function ensureBeachPostSize(renderer) {
+          var size = renderer.getDrawingBufferSize({ x: 0, y: 0,
+            set: function (x, y) { this.x = x; this.y = y; return this; } });
+          var w = Math.max(2, size.x | 0), h = Math.max(2, size.y | 0);
+          if (bpRT.width !== w || bpRT.height !== h) {
+            bpRT.setSize(w, h);
+            if (bpRT.depthTexture && bpRT.depthTexture.image) {
+              bpRT.depthTexture.image.width = w;
+              bpRT.depthTexture.image.height = h;
+              bpRT.depthTexture.needsUpdate = true;
+            }
+          }
+          bpMat.uniforms.uRes.value.x = w;
+          bpMat.uniforms.uRes.value.y = h;
+        }
+
+        function updateCamVel(camera) {
+          if (!camera || !camera.matrixWorld || !camera.matrixWorld.elements) return;
+          var m = camera.matrixWorld.elements;
+          var fx = -m[8], fy = -m[9], fz = -m[10];
+          if (!hasPrevCam) {
+            prevFwdX = fx; prevFwdY = fy; prevFwdZ = fz;
+            hasPrevCam = true;
+            return;
+          }
+          var dfx = fx - prevFwdX, dfy = fy - prevFwdY, dfz = fz - prevFwdZ;
+          prevFwdX = fx; prevFwdY = fy; prevFwdZ = fz;
+          // Project forward change onto camera right/up for screen-space velocity
+          var vx = (dfx * m[0] + dfy * m[1] + dfz * m[2]) * 0.42;
+          var vy = (dfx * m[4] + dfy * m[5] + dfz * m[6]) * 0.42;
+          smoothVx = smoothVx * 0.65 + vx * 0.35;
+          smoothVy = smoothVy * 0.65 + vy * 0.35;
+          bpMat.uniforms.uCamVel.value.x = smoothVx;
+          bpMat.uniforms.uCamVel.value.y = smoothVy;
+        }
+
+        function installBeachPost() {
+          var renderer = window.__SKY_RENDERER__;
+          if (!renderer || renderer.__skyBeachPostWrapped) return !!renderer;
+          renderer.__skyBeachPostWrapped = true;
+          var origRender = renderer.render.bind(renderer);
+          renderer.render = function (scene, camera) {
+            var target = null;
+            try { target = renderer.getRenderTarget(); } catch (e) {}
+            if (target && !bpRTCtor) {
+              bpRTCtor = target.constructor;
+              bpTexType = target.texture.type;
+              bpFilter = target.texture.minFilter;
+            } else if (!bpRTCtor && window.__SKY_THREE__ && window.__SKY_THREE__.RT) {
+              bpRTCtor = window.__SKY_THREE__.RT;
+              bpTexType = 1016; // HalfFloatType
+              bpFilter = 1006;  // LinearFilter
+            }
+            var inBeach = (window.__SKY_ACTIVE_SCENE__ || 'meadow') === 'beach';
+            if (!beachPost.enabled || beachPost.broken || beachPost.inPost || !inBeach ||
+                target !== null || scene !== window.__SKY_SCENE__ ||
+                camera !== window.__SKY_CAMERA__ || !bpRTCtor) {
+              beachPost.active = false;
+              return origRender(scene, camera);
+            }
+            try {
+              if (!bpRT && !buildBeachPost(renderer)) {
+                return origRender(scene, camera);
+              }
+              ensureBeachPostSize(renderer);
+              if (camera.near) bpMat.uniforms.uNear.value = camera.near;
+              if (camera.far) bpMat.uniforms.uFar.value = camera.far;
+              updateCamVel(camera);
+              beachPost.inPost = true;
+              renderer.setRenderTarget(bpRT);
+              origRender(scene, camera);
+              renderer.setRenderTarget(null);
+              origRender(bpScene, camera);
+              beachPost.inPost = false;
+              beachPost.active = true;
+              beachPost.frames++;
+            } catch (err) {
+              beachPost.inPost = false;
+              beachPost.broken = true;
+              beachPost.active = false;
+              beachPost.error = String(err && err.message || err);
+              try { renderer.setRenderTarget(null); } catch (e) {}
+              if (window.console && console.warn) {
+                console.warn('[SkyAtmos] beach post disabled, direct render restored:', err);
+              }
+              return origRender(scene, camera);
+            }
+          };
+          return true;
+        }
+
         hookSceneApply();
         var bootTries = 0;
         var bootPoll = setInterval(function () {
           bootTries++;
           hookSceneApply();
+          installBeachPost();
           try {
             if (!state.built && buildBeach()) {
               syncBeachVisibility();
+              installBeachPost();
               clearInterval(bootPoll);
               requestAnimationFrame(animateBeach);
               return;
