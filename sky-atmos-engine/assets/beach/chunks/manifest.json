@@ -1,0 +1,122 @@
+{
+  "description": "Beach binary assets broken into base64 text chunks so each file can be pulled individually and no file approaches GitHub size limits. Concatenate the decoded chunks in order to reconstruct the original asset byte-for-byte; sha256 verifies it. The runtime loader in index.html (__skyFetchChunkedAsset) does this automatically.",
+  "chunk_binary_bytes": 2250000,
+  "assets": {
+    "assets/beach/sand_diff_4k.jpg": {
+      "size": 10132736,
+      "sha256": "53e8d16ab3bd4100d75a71eb79b17e9d6c3a0464a530883057af24ba73bf7262",
+      "mime": "image/jpeg",
+      "chunks": [
+        "assets/beach/chunks/sand_diff_4k.jpg.000.b64",
+        "assets/beach/chunks/sand_diff_4k.jpg.001.b64",
+        "assets/beach/chunks/sand_diff_4k.jpg.002.b64",
+        "assets/beach/chunks/sand_diff_4k.jpg.003.b64",
+        "assets/beach/chunks/sand_diff_4k.jpg.004.b64"
+      ]
+    },
+    "assets/beach/sand_normal_gl_4k.jpg": {
+      "size": 15867624,
+      "sha256": "24317543fd903822db8afc7ea4b263d329cec347b62985a34070bd0010b04c6e",
+      "mime": "image/jpeg",
+      "chunks": [
+        "assets/beach/chunks/sand_normal_gl_4k.jpg.000.b64",
+        "assets/beach/chunks/sand_normal_gl_4k.jpg.001.b64",
+        "assets/beach/chunks/sand_normal_gl_4k.jpg.002.b64",
+        "assets/beach/chunks/sand_normal_gl_4k.jpg.003.b64",
+        "assets/beach/chunks/sand_normal_gl_4k.jpg.004.b64",
+        "assets/beach/chunks/sand_normal_gl_4k.jpg.005.b64",
+        "assets/beach/chunks/sand_normal_gl_4k.jpg.006.b64",
+        "assets/beach/chunks/sand_normal_gl_4k.jpg.007.b64"
+      ]
+    },
+    "assets/beach/sand_rough_4k.jpg": {
+      "size": 5172282,
+      "sha256": "cc499415410e9f7e7eb8b72d42d35e007a2caaefda0fde3d2cf727acfd651ced",
+      "mime": "image/jpeg",
+      "chunks": [
+        "assets/beach/chunks/sand_rough_4k.jpg.000.b64",
+        "assets/beach/chunks/sand_rough_4k.jpg.001.b64",
+        "assets/beach/chunks/sand_rough_4k.jpg.002.b64"
+      ]
+    },
+    "assets/beach/sand_ao_4k.jpg": {
+      "size": 9539784,
+      "sha256": "9a87ef9b0b331edfa94db635f61c91234feba950b12261339ce7278ad474bf52",
+      "mime": "image/jpeg",
+      "chunks": [
+        "assets/beach/chunks/sand_ao_4k.jpg.000.b64",
+        "assets/beach/chunks/sand_ao_4k.jpg.001.b64",
+        "assets/beach/chunks/sand_ao_4k.jpg.002.b64",
+        "assets/beach/chunks/sand_ao_4k.jpg.003.b64",
+        "assets/beach/chunks/sand_ao_4k.jpg.004.b64"
+      ]
+    },
+    "assets/beach/beach_umbrella.glb": {
+      "size": 149800,
+      "sha256": "aebb92938adc8c4fefd0080e8da010c028e0c6649459b2c289da84081e79105a",
+      "mime": "model/gltf-binary",
+      "chunks": [
+        "assets/beach/chunks/beach_umbrella.glb.000.b64"
+      ]
+    },
+    "assets/beach/beach_chair.glb": {
+      "size": 7299952,
+      "sha256": "e0fdb9c033b115b5adc099f3cb864d3f386919fc54894acc07c717668edd5695",
+      "mime": "model/gltf-binary",
+      "chunks": [
+        "assets/beach/chunks/beach_chair.glb.000.b64",
+        "assets/beach/chunks/beach_chair.glb.001.b64",
+        "assets/beach/chunks/beach_chair.glb.002.b64",
+        "assets/beach/chunks/beach_chair.glb.003.b64"
+      ]
+    },
+    "assets/beach/beach_ball_free_download.glb": {
+      "size": 60040,
+      "sha256": "e55453aeaf6e036483f143ba1e2907bac7fbea0b1d6f3db7ef9abf5d48a6cfd1",
+      "mime": "model/gltf-binary",
+      "chunks": [
+        "assets/beach/chunks/beach_ball_free_download.glb.000.b64"
+      ]
+    },
+    "assets/beach/volleyball_net_no_texture.glb": {
+      "size": 649244,
+      "sha256": "27c33a8b3de540e233ec1f72d5c1160e7a2d9d0522622f52c5298239022b4de1",
+      "mime": "model/gltf-binary",
+      "chunks": [
+        "assets/beach/chunks/volleyball_net_no_texture.glb.000.b64"
+      ]
+    },
+    "assets/beach/sand_castle_from_poly_by_google.glb": {
+      "size": 85848,
+      "sha256": "6476f049c81413d9c047df7d90ee964a631434deb515469574f6b24fcc405ac1",
+      "mime": "model/gltf-binary",
+      "chunks": [
+        "assets/beach/chunks/sand_castle_from_poly_by_google.glb.000.b64"
+      ]
+    },
+    "assets/beach/floaties.glb": {
+      "size": 721652,
+      "sha256": "235f6682d1f17e4cdca5bbf062d4bf7c2c3c406437f5d81b4c77f03ae3a71f68",
+      "mime": "model/gltf-binary",
+      "chunks": [
+        "assets/beach/chunks/floaties.glb.000.b64"
+      ]
+    },
+    "assets/beach/palm_tree.glb": {
+      "size": 18310496,
+      "sha256": "59a4074f791662326274a497e945eb70a2bbf4105e9dc28f24934a7729b11e1b",
+      "mime": "model/gltf-binary",
+      "chunks": [
+        "assets/beach/chunks/palm_tree.glb.000.b64",
+        "assets/beach/chunks/palm_tree.glb.001.b64",
+        "assets/beach/chunks/palm_tree.glb.002.b64",
+        "assets/beach/chunks/palm_tree.glb.003.b64",
+        "assets/beach/chunks/palm_tree.glb.004.b64",
+        "assets/beach/chunks/palm_tree.glb.005.b64",
+        "assets/beach/chunks/palm_tree.glb.006.b64",
+        "assets/beach/chunks/palm_tree.glb.007.b64",
+        "assets/beach/chunks/palm_tree.glb.008.b64"
+      ]
+    }
+  }
+}

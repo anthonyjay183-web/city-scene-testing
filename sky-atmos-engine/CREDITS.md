@@ -33,3 +33,43 @@ Notes
 ### Textures (CC0)
 
 - Plaza paving: "Brown Floor Tiles" — Poly Haven (https://polyhaven.com/a/brown_floor_tiles), CC0. The diffuse, normal and roughness maps were downscaled to 2K. Poly Haven ships no AO map for it, so an AO/cavity map was derived from its displacement map.
+
+## Beach — sand
+
+"Coast Sand 02" by Rob Tuytel (https://polyhaven.com/a/coast_sand_02),
+Poly Haven, licensed CC0 (public domain). 4K set fetched from Poly
+Haven: Diffuse, Normal_GL, Roughness and AO are the original 4K JPGs
+byte-for-byte (md5-verified against the Poly Haven API), sampled as
+four separate maps. Displacement is unused. Credit retained
+voluntarily; CC0 does not require it.
+
+## Beach — ocean water
+
+The Beach ocean uses the Meadow water model (procedural wave-normal
+texture, planar reflection/refraction, fresnel, Beer-Lambert
+absorption and sun glint, all generated in-engine; no external
+assets). The project owner's blue/gold ocean PBR set, previously
+shipped as two packed WebP textures, was removed from the build at
+his request to bring the Meadow ocean into Beach.
+
+## Beach — props
+
+"Beach Umbrella" (https://skfb.ly/6SYTu) by stealth86 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+"Beach Chair" (https://skfb.ly/6TZVB) by Akshat is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+"Beach Ball (Free Download)" (https://skfb.ly/6ENE8) by Riku_Tatsu is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+"Volleyball net (no texture)" (https://skfb.ly/o6NWH) by damien59492 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+"Sand castle from Poly by Google" (https://skfb.ly/6XZ6x) by IronEqual is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+"Floaties" (https://skfb.ly/oYCup) by OPREXT is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+"Realistic Palm Tree Free" (https://skfb.ly/prWT9) by Next Spring is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+All prop models are the original GLB files as supplied, unmodified
+(the volleyball net, whose source has no texture, is given vertex-colour
+materials at runtime; the palm is loaded once and cloned for its three
+placements). Attribution must be retained wherever these models are used
+or redistributed.

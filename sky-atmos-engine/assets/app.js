@@ -6641,9 +6641,31 @@ varying vec3 vCubeLocalNormal;
 // cloud motion is smooth at frame rate. The composite
 // evaluates gradient/Mie/cirrus/sun live at full resolution with
 // the exact direct formulae, so the look is the v14 look; only
-// cloud texels are ~1.6 screen px. Any GL error or exception
-// permanently falls back to direct. Y A/B and ?cloudcache=0
+// cloud texels are ~1.6 screen px. Y A/B and ?cloudcache=0
 // force direct; software GL stays direct.
+//
+// Beach culprit (Anthony, manual Bench panel: sky off = +50 FPS
+// from 20 at locked Q0): Beach never got this optimized path --
+// it ran the direct full-res raymarch while Meadow ran the cache.
+// The cache is shared code, so the difference was in how it could
+// be knocked out / never engage outside Meadow:
+//  (1) the dome-swap and periodic checks read the GLOBAL GL error
+//      queue, so any stray error from other scene work (Beach
+//      builds its props/textures at boot, Beach is the default
+//      scene) permanently disabled the cache for the session;
+//  (2) epoch/stale timeouts were a fixed 1.2s, so at slow frame
+//      times an epoch could be reset before it ever completed,
+//      pinning the scene on the direct sky that caused the slow
+//      frames in the first place;
+//  (3) the drawing-buffer size feeding dome resolution was only
+//      refreshed inside the Meadow water-pass block, so Beach
+//      (water system off) kept a stale/zero buffer size.
+// Fixes below: GL errors are drained before each slice render and
+// only errors the slice itself raises count (3 in a row to fail),
+// failure self-heals with a timed retry instead of permanent
+// direct, epoch timeouts scale with measured frame time, and the
+// buffer size refreshes every frame in every scene. Look, cover
+// slider, sun and composite formulae are untouched.
 let skyGl=n.getContext();
 let skyHalfFloat=!!skyGl&&(!!skyGl.getExtension("EXT_color_buffer_half_float")||!!skyGl.getExtension("EXT_color_buffer_float"));
 // Guarded dome cache: ?cloudcache=0 is a kill switch (direct sky),
@@ -6693,13 +6715,25 @@ let skyCam=new An(60,1,0.1,10);
 let skyCompMat=new Ya({uniforms:{uSkyTexA:{value:skyRTs[0].texture},uCloudCover:{value:0},uDrift:{value:new B},uCamDelta:{value:new B},uWeatherTex:M.uniforms.uWeatherTex,uTime:M.uniforms.uTime,uSunDir:M.uniforms.uSunDir,uCamDir:M.uniforms.uCamDir,uSimpleSky:M.uniforms.uSimpleSky,uHorizonColor:M.uniforms.uHorizonColor,uElevRange:{value:new je(SKY_ELEV_MIN,SKY_ELEV_MAX)}},vertexShader:Tre,fragmentShader:skyCompFrag,side:Wn,depthTest:!0,depthWrite:!1,fog:!1});
 let wc=new Me(_,skyCompMat);wc.name="VolumetricSkyComposite",wc.frustumCulled=!1,wc.renderOrder=20,wc.userData.nonPickable=!0,wc.visible=false,e.add(wc);w.visible=true;
 let skyTimerExt=null,skyTimerChecked=!1,skyTimerQueue=[],skySliceGpuMs=null,skyStepsCooldown=0,skyUpdateCount=0;
+// Self-healing failure state: only a cache that was eligible at
+// boot (real GPU, half-float RT, not ?cloudcache=0) may retry;
+// software-GL / no-half-float / kill-switch stays direct forever.
+let skyCacheEligible=skyCacheOk,skySliceErrStreak=0,skyCacheRetryAt=null,skyCacheRetries=0,skyStrayErrCount=0;
 function skyCacheFail(_why){
   if(skyCacheFailed)return;
   skyCacheFailed=true;skyCacheOk=false;skyCacheReady=false;
-  skyCacheReason="cache failed, direct sky: "+_why;
+  skyEpochBuild=null;skySliceIdx=0;skyPrefill=0;
+  // Retry instead of permanent direct: a transient boot-time error
+  // (asset streaming, first-compile churn) must not pin the whole
+  // session on the full-res raymarch. Backoff grows per retry.
+  skyCacheRetryAt=skyCacheEligible
+    ?(skyLastR!=null?skyLastR:0)+Math.min(30,4*Math.pow(2,skyCacheRetries))
+    :null;
+  skyCacheReason="cache failed, direct sky: "+_why+
+    (skyCacheRetryAt!=null?" (retry "+(skyCacheRetries+1)+" scheduled)":"");
   window.__SKY_SKY_CACHE_OK__=false;window.__SKY_SKY_LOW_OK__=false;
   try{wc.visible=false;w.visible=true}catch(_e){}
-  if(window.console&&console.warn)console.warn("[SkyAtmos] cloud dome cache disabled, direct sky restored:",_why);
+  if(window.console&&console.warn)console.warn("[SkyAtmos] cloud dome cache disabled, direct sky restored:",_why,skyCacheRetryAt!=null?"(will retry)":"");
 }
 window.__SKY_SKY_CACHE__={ok:skyCacheOk,reason:skyCacheReason,w:0,h:0,slices:skySlices,sliceW:0,steps:skyCacheSteps,tierSteps:skyTierSteps,sliceGpuMs:null,validSlices:0,frozen:!1,bufferW:0,bufferH:0,oldLowResW:0,oldLowResH:0};
 s("Warming clouds…"),await rl();
@@ -6860,10 +6894,19 @@ ${xi}
 // there is. Its edge dissolves via terrain edge haze + fog + sky
 // (see the terrain fragment shader); expanding the map means
 // adding terrain, not rendering a fake ring beyond it.
-let I=new ma(640,360,{type:La,minFilter:It,magFilter:It}),q=new ma(640,360,{type:La,minFilter:It,magFilter:It}),Z=new An,W=new et,le=new et,J=new je,ie=new B,me=new B,Ce=new B,re=new B,ye=-0.28;s("Filling ponds and river…"),await rl();let Ie=GK(e,d,y,E,I.texture,q.texture);s("Planting trees and ferns…"),await rl();let De=kK(e,d,p);s("Growing grass…"),await rl();let We=D.uTerrainLookup.value;let He={value:0},ct=[],$e=[],tt=new Gn;tt.name="GrassChunks",tt.matrixAutoUpdate=!1,tt.visible=!i,e.add(tt);let Ct=new Set,ft=new Set,K=new Set([We]),j=!1,fe=(R)=>{ft.add(R);let Ge=R instanceof ln?[R.map,R.normalMap,R.roughnessMap]:[R.map];for(let Ne of Ge)if(Ne)K.add(Ne)},he=async(R,Ge)=>{if(j){R.traverse((te)=>{let ne=te;if(ne.isMesh){ne.geometry?.dispose();let ge=Array.isArray(ne.material)?ne.material:[ne.material];for(let _e of ge){if(!_e)continue;let N=_e;N.map?.dispose(),N.normalMap?.dispose(),N.roughnessMap?.dispose(),_e.dispose()}}});return}let Ne=new Map;R.traverse((te)=>{let ne=te;if(ne.isMesh&&ne.geometry&&ne.material)Ne.set(ne.name,ne)});let Ye=new wt,ve=new Xe,rt=new Xe,ke=new Xe,Ve=new et,Bt=new sn,P=new B,A=new B,Q=new B(0,1,0);for(let te of Ge){await rl();let ne=Ne.get(te.variantName);if(!ne)continue;let ge=ne.geometry;if(te.mergeVariants&&te.mergeVariants.length>0){let oe=[];for(let se of te.mergeVariants){let xe=Ne.get(se.variantName);if(!xe)continue;let Ee=xe.geometry.clone(),Oe=se.scale??1;P.set(se.ox,0,se.oz),Bt.setFromAxisAngle(Q,se.rotY),A.set(Oe,Oe,Oe),Ve.compose(P,Bt,A),Ee.applyMatrix4(Ve),oe.push(Ee)}if(oe.length>0){let se=tv(oe,!1);for(let xe of oe)xe.dispose();if(se)se.computeBoundingBox(),se.computeBoundingSphere(),ge=se}}if(te.geoKeep&&te.geoKeep<1&&ge.index){ge=ge.clone();let _idx=ge.index.array,_nv=ge.attributes.position.count,_par=new Int32Array(_nv);for(let _i=0;_i<_nv;_i++)_par[_i]=_i;let _find=(_x)=>{while(_par[_x]!==_x){_par[_x]=_par[_par[_x]];_x=_par[_x]}return _x};for(let _t=0;_t<_idx.length;_t+=3){_par[_find(_idx[_t])]=_find(_idx[_t+1]);_par[_find(_idx[_t+1])]=_find(_idx[_t+2])}let _keep=new Map,_out=[];for(let _t=0;_t<_idx.length;_t+=3){let _r=_find(_idx[_t]);if(!_keep.has(_r)){let _h=Math.sin(_r*127.1+te.seed*0.913)*43758.5453;_keep.set(_r,(_h-Math.floor(_h))<te.geoKeep)}if(_keep.get(_r))_out.push(_idx[_t],_idx[_t+1],_idx[_t+2])}if(_out.length>=3)ge.setIndex(_out)}Ct.add(ge);let _e=Array.isArray(ne.material)?ne.material[0]:ne.material;ft.add(_e);let N=Boolean(ge.getAttribute("color")),V=te.matOpts.fadeInStart>=90?"horizon":te.matOpts.fadeInStart>=45?"far":te.matOpts.fadeInStart>=21?"midfar":te.matOpts.fadeInStart>=5.5?"midnear":"near",ee=Ere(_e,N,V==="near"?p:V==="midnear"?Math.min(p,4):Math.min(p,2),d,He,We,{...te.matOpts,lambert:te.matOpts.lambert||V!=="near",lambertBoost:V==="near"||V==="midnear"});fe(ee);let O=Ka(te.seed);ve.setHex(te.tintMinHex),rt.setHex(te.tintMaxHex);let H=te.meadowSpan/te.chunksPerAxis,G=H/te.cellsPerChunk;for(let oe=0;oe<te.chunksPerAxis;oe++)for(let se=0;se<te.chunksPerAxis;se++){let xe=te.cellsPerChunk*te.cellsPerChunk,Ee=new ra(ge,ee,xe);Ee.name=`Grass${te.name}_${se}_${oe}`,Ee.matrixAutoUpdate=!1,Ee.renderOrder=11,Ee.castShadow=!1,Ee.receiveShadow=te.receiveShadow,Ee.userData.nonPickable=!0;let Oe=new Uint32Array(xe);for(let ze=0;ze<xe;ze++)Oe[ze]=ze;for(let ze=xe-1;ze>0;ze--){let nt=Math.floor(O()*(ze+1)),Ae=Oe[ze];Oe[ze]=Oe[nt],Oe[nt]=Ae}let be=0;for(let ze=0;ze<xe;ze++){let nt=Oe[ze]%te.cellsPerChunk,Ae=Math.floor(Oe[ze]/te.cellsPerChunk),ce=(nt+0.5)*G+(O()-0.5)*G*0.9,at=(Ae+0.5)*G+(O()-0.5)*G*0.9;Ye.position.set(ce,0,at),Ye.rotation.set((O()-0.5)*0.14,O()*Math.PI*2,(O()-0.5)*0.14);let Et=te.widthMin+O()*te.widthRange,gn=te.heightMin+O()*te.heightRange;Ye.scale.set(Et,gn,Et),Ye.updateMatrix(),Ee.setMatrixAt(be,Ye.matrix),ke.lerpColors(ve,rt,O()),Ee.setColorAt(be,ke),be++}if(Ee.count=Math.max(1,Math.round(be*u[V]*(i?0.12:1))),Ee.instanceMatrix.needsUpdate=!0,Ee.instanceColor)Ee.instanceColor.needsUpdate=!0;Ee.boundingSphere=new ga(new B(H*0.5,0.65,H*0.5),H*0.7072+(te.widthMin+te.widthRange)*0.5+0.8),tt.add(Ee),ct.push(Ee),$e.push({cx:se,cz:oe,chunkSpan:H,meadowSpan:te.meadowSpan,minDist:te.matOpts.fadeInStart>0?Math.max(0,te.matOpts.fadeInStart-1.5):0,maxDist:te.matOpts.fadeOutStart+(te.matOpts.fadeOutRange+te.matOpts.fadeOutSlope)*1.08+0.4,tag:V,capacity:xe,tris:(ge.index?ge.index.count:ge.attributes.position.count)/3})}}},ue=new km;window.__SKY_GLTF_LOADER__=ue;/* ALL grass is the textured 3D blade rings (index.html): GLB card grass (tall/bermuda/seed/weeds) removed, no grass models load. GrassChunks group now holds only the blade rings. */let Le=new Ws,de=new et;s("Finishing touches…"),await rl();let Re=WK(d,p,He),Fe=0;return{getQualityTier(){return r},__diag:{sky:w,skyComposite:wc,skyCacheOk:skyCacheOk,skyLowOk:skyCacheOk,terrain:X,grassGroup:tt,flora:De,water:Ie,sun:v,software:i,terrainLookup:We,timeUniform:He},enhanceObjectMaterial(R){zK(R,d,He,0.78)},createBoxMesh(){return Re.createBoxMesh()},update(R,Ge){let _e0=performance.now();const _sys=window.__SKY_SCENE_SYSTEMS__||{terrain:1,grass:1,flora:1,water:1,world:1};Ge.updateMatrixWorld(),Ge.getWorldPosition(ie);Fe++,M.uniforms.uTime.value=R,M.uniforms.uCamDir.value.set(0,0,-1).applyQuaternion(Ge.quaternion),He.value=R,D.uCameraXZ.value.set(Ge.position.x,Ge.position.z),D.uTime.value=R;let _ef0=performance.now();if(_sys.flora)De.update(R,Ge.position);let _ef1=performance.now();let _e1=_ef1;if(_sys.water){n.getDrawingBufferSize(J);let _wt=window.__SKY_ACTIVE_SCENE__==="water",_rf=_wt?0.85:0.58,_rcx=_wt?1920:1216,_rcy=_wt?1080:684,_qf=_wt?0.62:0.42,_qcx=_wt?1280:896,_qcy=_wt?720:504;let Ne=Math.max(320,Math.min(_rcx,Math.floor(J.x*_rf))),Ye=Math.max(180,Math.min(_rcy,Math.floor(J.y*_rf))),Ne2=Math.max(256,Math.min(_qcx,Math.floor(J.x*_qf))),Ye2=Math.max(144,Math.min(_qcy,Math.floor(J.y*_qf)));window.__SKY_WATER_RT__={reflW:Ne,reflH:Ye,refrW:Ne2,refrH:Ye2,scene:window.__SKY_ACTIVE_SCENE__||"meadow"};if(I.width!==Ne||I.height!==Ye)I.setSize(Ne,Ye);if(q.width!==Ne2||q.height!==Ye2)q.setSize(Ne2,Ye2);let ve=Ge;ve.updateMatrixWorld(),ve.getWorldPosition(ie),ve.getWorldDirection(me),Ce.set(0,1,0).applyQuaternion(ve.quaternion),Z.fov=ve.fov,Z.aspect=ve.aspect,Z.near=ve.near,Z.far=Math.min(ve.far,260),Z.updateProjectionMatrix(),Z.position.set(ie.x,2*ye-ie.y,ie.z),re.set(Z.position.x+me.x,Z.position.y-me.y,Z.position.z+me.z),Z.up.set(-Ce.x,Ce.y,-Ce.z),Z.lookAt(re),Z.updateMatrixWorld(),W.multiplyMatrices(Z.projectionMatrix,Z.matrixWorldInverse),de.multiplyMatrices(ve.projectionMatrix,ve.matrixWorldInverse),Le.setFromProjectionMatrix(de);_e1=performance.now();let rt=Fe<=2;if(!rt){for(let ke of Ie.waterGroup.children)if(ke instanceof Me&&Le.intersectsObject(ke)){rt=!0;break}}if(rt&&!i&&!window.__SKY_WATER_DISABLED__&&!(window.__SKY_DIAG_FLAGS__&&window.__SKY_DIAG_FLAGS__.water)){let ke=n.getRenderTarget(),Ve=n.autoClear,_wg=Ie.waterGroup.visible,_tt=tt.visible,_wc=wc.visible,_w=w.visible;try{n.autoClear=!0;Ie.waterGroup.visible=!1;tt.visible=!1;wc.visible=!1;if((Fe<=2||Fe%c===0)&&!(window.__SKY_DIAG_FLAGS__&&window.__SKY_DIAG_FLAGS__.waterRefr)){try{De.setCanopyAndBushesVisible(!1);w.visible=!1;D.uMirrorClip.value=2;n.setRenderTarget(q);n.render(e,Ge)}finally{D.uMirrorClip.value=0;w.visible=!0;De.setCanopyAndBushesVisible(!0)}}if((Fe<=2||Fe%c===1)&&ie.y>ye&&!(window.__SKY_DIAG_FLAGS__&&window.__SKY_DIAG_FLAGS__.waterRefl)){try{De.setReflectionMode(!0);M.uniforms.uSimpleSky.value=1;D.uMirrorClip.value=1;w.position.copy(Z.position);n.setRenderTarget(I);n.render(e,Z);le.copy(W)}finally{D.uMirrorClip.value=0;M.uniforms.uSimpleSky.value=0;De.setReflectionMode(!1)}}window.__SKY_WATER_FAILS__=0}catch(_we){window.__SKY_WATER_FAILS__=(window.__SKY_WATER_FAILS__||0)+1;window.__SKY_WATER_PASS_ERROR__=String(_we&&_we.message||_we);if(window.__SKY_WATER_FAILS__>=3){window.__SKY_WATER_DISABLED__=!0;console.warn("[SkyAtmos] water reflection/refraction passes disabled after repeated failure; flora restored:",_we)}else console.warn("[SkyAtmos] water pass failed, flora restored:",_we)}finally{try{De.setCanopyAndBushesVisible(!0)}catch(_e){}try{De.setReflectionMode(!1)}catch(_e){}Ie.waterGroup.visible=_wg;tt.visible=_tt;wc.visible=_wc;w.visible=_w;D.uMirrorClip.value=0;n.setRenderTarget(ke);n.autoClear=Ve}}}let _e2=performance.now();let _skyT0=performance.now();
+let I=new ma(640,360,{type:La,minFilter:It,magFilter:It}),q=new ma(640,360,{type:La,minFilter:It,magFilter:It}),Z=new An,W=new et,le=new et,J=new je,ie=new B,me=new B,Ce=new B,re=new B,ye=-0.28;s("Filling ponds and river…"),await rl();let Ie=GK(e,d,y,E,I.texture,q.texture);s("Planting trees and ferns…"),await rl();let De=kK(e,d,p);s("Growing grass…"),await rl();let We=D.uTerrainLookup.value;let He={value:0},ct=[],$e=[],tt=new Gn;tt.name="GrassChunks",tt.matrixAutoUpdate=!1,tt.visible=!i,e.add(tt);let Ct=new Set,ft=new Set,K=new Set([We]),j=!1,fe=(R)=>{ft.add(R);let Ge=R instanceof ln?[R.map,R.normalMap,R.roughnessMap]:[R.map];for(let Ne of Ge)if(Ne)K.add(Ne)},he=async(R,Ge)=>{if(j){R.traverse((te)=>{let ne=te;if(ne.isMesh){ne.geometry?.dispose();let ge=Array.isArray(ne.material)?ne.material:[ne.material];for(let _e of ge){if(!_e)continue;let N=_e;N.map?.dispose(),N.normalMap?.dispose(),N.roughnessMap?.dispose(),_e.dispose()}}});return}let Ne=new Map;R.traverse((te)=>{let ne=te;if(ne.isMesh&&ne.geometry&&ne.material)Ne.set(ne.name,ne)});let Ye=new wt,ve=new Xe,rt=new Xe,ke=new Xe,Ve=new et,Bt=new sn,P=new B,A=new B,Q=new B(0,1,0);for(let te of Ge){await rl();let ne=Ne.get(te.variantName);if(!ne)continue;let ge=ne.geometry;if(te.mergeVariants&&te.mergeVariants.length>0){let oe=[];for(let se of te.mergeVariants){let xe=Ne.get(se.variantName);if(!xe)continue;let Ee=xe.geometry.clone(),Oe=se.scale??1;P.set(se.ox,0,se.oz),Bt.setFromAxisAngle(Q,se.rotY),A.set(Oe,Oe,Oe),Ve.compose(P,Bt,A),Ee.applyMatrix4(Ve),oe.push(Ee)}if(oe.length>0){let se=tv(oe,!1);for(let xe of oe)xe.dispose();if(se)se.computeBoundingBox(),se.computeBoundingSphere(),ge=se}}if(te.geoKeep&&te.geoKeep<1&&ge.index){ge=ge.clone();let _idx=ge.index.array,_nv=ge.attributes.position.count,_par=new Int32Array(_nv);for(let _i=0;_i<_nv;_i++)_par[_i]=_i;let _find=(_x)=>{while(_par[_x]!==_x){_par[_x]=_par[_par[_x]];_x=_par[_x]}return _x};for(let _t=0;_t<_idx.length;_t+=3){_par[_find(_idx[_t])]=_find(_idx[_t+1]);_par[_find(_idx[_t+1])]=_find(_idx[_t+2])}let _keep=new Map,_out=[];for(let _t=0;_t<_idx.length;_t+=3){let _r=_find(_idx[_t]);if(!_keep.has(_r)){let _h=Math.sin(_r*127.1+te.seed*0.913)*43758.5453;_keep.set(_r,(_h-Math.floor(_h))<te.geoKeep)}if(_keep.get(_r))_out.push(_idx[_t],_idx[_t+1],_idx[_t+2])}if(_out.length>=3)ge.setIndex(_out)}Ct.add(ge);let _e=Array.isArray(ne.material)?ne.material[0]:ne.material;ft.add(_e);let N=Boolean(ge.getAttribute("color")),V=te.matOpts.fadeInStart>=90?"horizon":te.matOpts.fadeInStart>=45?"far":te.matOpts.fadeInStart>=21?"midfar":te.matOpts.fadeInStart>=5.5?"midnear":"near",ee=Ere(_e,N,V==="near"?p:V==="midnear"?Math.min(p,4):Math.min(p,2),d,He,We,{...te.matOpts,lambert:te.matOpts.lambert||V!=="near",lambertBoost:V==="near"||V==="midnear"});fe(ee);let O=Ka(te.seed);ve.setHex(te.tintMinHex),rt.setHex(te.tintMaxHex);let H=te.meadowSpan/te.chunksPerAxis,G=H/te.cellsPerChunk;for(let oe=0;oe<te.chunksPerAxis;oe++)for(let se=0;se<te.chunksPerAxis;se++){let xe=te.cellsPerChunk*te.cellsPerChunk,Ee=new ra(ge,ee,xe);Ee.name=`Grass${te.name}_${se}_${oe}`,Ee.matrixAutoUpdate=!1,Ee.renderOrder=11,Ee.castShadow=!1,Ee.receiveShadow=te.receiveShadow,Ee.userData.nonPickable=!0;let Oe=new Uint32Array(xe);for(let ze=0;ze<xe;ze++)Oe[ze]=ze;for(let ze=xe-1;ze>0;ze--){let nt=Math.floor(O()*(ze+1)),Ae=Oe[ze];Oe[ze]=Oe[nt],Oe[nt]=Ae}let be=0;for(let ze=0;ze<xe;ze++){let nt=Oe[ze]%te.cellsPerChunk,Ae=Math.floor(Oe[ze]/te.cellsPerChunk),ce=(nt+0.5)*G+(O()-0.5)*G*0.9,at=(Ae+0.5)*G+(O()-0.5)*G*0.9;Ye.position.set(ce,0,at),Ye.rotation.set((O()-0.5)*0.14,O()*Math.PI*2,(O()-0.5)*0.14);let Et=te.widthMin+O()*te.widthRange,gn=te.heightMin+O()*te.heightRange;Ye.scale.set(Et,gn,Et),Ye.updateMatrix(),Ee.setMatrixAt(be,Ye.matrix),ke.lerpColors(ve,rt,O()),Ee.setColorAt(be,ke),be++}if(Ee.count=Math.max(1,Math.round(be*u[V]*(i?0.12:1))),Ee.instanceMatrix.needsUpdate=!0,Ee.instanceColor)Ee.instanceColor.needsUpdate=!0;Ee.boundingSphere=new ga(new B(H*0.5,0.65,H*0.5),H*0.7072+(te.widthMin+te.widthRange)*0.5+0.8),tt.add(Ee),ct.push(Ee),$e.push({cx:se,cz:oe,chunkSpan:H,meadowSpan:te.meadowSpan,minDist:te.matOpts.fadeInStart>0?Math.max(0,te.matOpts.fadeInStart-1.5):0,maxDist:te.matOpts.fadeOutStart+(te.matOpts.fadeOutRange+te.matOpts.fadeOutSlope)*1.08+0.4,tag:V,capacity:xe,tris:(ge.index?ge.index.count:ge.attributes.position.count)/3})}}},ue=new km;window.__SKY_GLTF_LOADER__=ue;/* ALL grass is the textured 3D blade rings (index.html): GLB card grass (tall/bermuda/seed/weeds) removed, no grass models load. GrassChunks group now holds only the blade rings. */let Le=new Ws,de=new et;s("Finishing touches…"),await rl();let Re=WK(d,p,He),Fe=0;return{getQualityTier(){return r},__diag:{sky:w,skyComposite:wc,skyCacheOk:skyCacheOk,skyLowOk:skyCacheOk,terrain:X,grassGroup:tt,flora:De,water:Ie,sun:v,software:i,terrainLookup:We,timeUniform:He},enhanceObjectMaterial(R){zK(R,d,He,0.78)},createBoxMesh(){return Re.createBoxMesh()},update(R,Ge){let _e0=performance.now();const _sys=window.__SKY_SCENE_SYSTEMS__||{terrain:1,grass:1,flora:1,water:1,world:1};Ge.updateMatrixWorld(),Ge.getWorldPosition(ie);n.getDrawingBufferSize(J);Fe++,M.uniforms.uTime.value=R,M.uniforms.uCamDir.value.set(0,0,-1).applyQuaternion(Ge.quaternion),He.value=R,D.uCameraXZ.value.set(Ge.position.x,Ge.position.z),D.uTime.value=R;let _ef0=performance.now();if(_sys.flora)De.update(R,Ge.position);let _ef1=performance.now();let _e1=_ef1;if(_sys.water){n.getDrawingBufferSize(J);let _wt=window.__SKY_ACTIVE_SCENE__==="water",_rf=_wt?0.85:0.58,_rcx=_wt?1920:1216,_rcy=_wt?1080:684,_qf=_wt?0.62:0.42,_qcx=_wt?1280:896,_qcy=_wt?720:504;let Ne=Math.max(320,Math.min(_rcx,Math.floor(J.x*_rf))),Ye=Math.max(180,Math.min(_rcy,Math.floor(J.y*_rf))),Ne2=Math.max(256,Math.min(_qcx,Math.floor(J.x*_qf))),Ye2=Math.max(144,Math.min(_qcy,Math.floor(J.y*_qf)));window.__SKY_WATER_RT__={reflW:Ne,reflH:Ye,refrW:Ne2,refrH:Ye2,scene:window.__SKY_ACTIVE_SCENE__||"meadow"};if(I.width!==Ne||I.height!==Ye)I.setSize(Ne,Ye);if(q.width!==Ne2||q.height!==Ye2)q.setSize(Ne2,Ye2);let ve=Ge;ve.updateMatrixWorld(),ve.getWorldPosition(ie),ve.getWorldDirection(me),Ce.set(0,1,0).applyQuaternion(ve.quaternion),Z.fov=ve.fov,Z.aspect=ve.aspect,Z.near=ve.near,Z.far=Math.min(ve.far,260),Z.updateProjectionMatrix(),Z.position.set(ie.x,2*ye-ie.y,ie.z),re.set(Z.position.x+me.x,Z.position.y-me.y,Z.position.z+me.z),Z.up.set(-Ce.x,Ce.y,-Ce.z),Z.lookAt(re),Z.updateMatrixWorld(),W.multiplyMatrices(Z.projectionMatrix,Z.matrixWorldInverse),de.multiplyMatrices(ve.projectionMatrix,ve.matrixWorldInverse),Le.setFromProjectionMatrix(de);_e1=performance.now();let rt=Fe<=2;if(!rt){for(let ke of Ie.waterGroup.children)if(ke instanceof Me&&Le.intersectsObject(ke)){rt=!0;break}}if(rt&&!i&&!window.__SKY_WATER_DISABLED__&&!(window.__SKY_DIAG_FLAGS__&&window.__SKY_DIAG_FLAGS__.water)){let ke=n.getRenderTarget(),Ve=n.autoClear,_wg=Ie.waterGroup.visible,_tt=tt.visible,_wc=wc.visible,_w=w.visible;try{n.autoClear=!0;Ie.waterGroup.visible=!1;tt.visible=!1;wc.visible=!1;if((Fe<=2||Fe%c===0)&&!(window.__SKY_DIAG_FLAGS__&&window.__SKY_DIAG_FLAGS__.waterRefr)){try{De.setCanopyAndBushesVisible(!1);w.visible=!1;D.uMirrorClip.value=2;n.setRenderTarget(q);n.render(e,Ge)}finally{D.uMirrorClip.value=0;w.visible=!0;De.setCanopyAndBushesVisible(!0)}}if((Fe<=2||Fe%c===1)&&ie.y>ye&&!(window.__SKY_DIAG_FLAGS__&&window.__SKY_DIAG_FLAGS__.waterRefl)){try{De.setReflectionMode(!0);M.uniforms.uSimpleSky.value=1;D.uMirrorClip.value=1;w.position.copy(Z.position);n.setRenderTarget(I);n.render(e,Z);le.copy(W)}finally{D.uMirrorClip.value=0;M.uniforms.uSimpleSky.value=0;De.setReflectionMode(!1)}}window.__SKY_WATER_FAILS__=0}catch(_we){window.__SKY_WATER_FAILS__=(window.__SKY_WATER_FAILS__||0)+1;window.__SKY_WATER_PASS_ERROR__=String(_we&&_we.message||_we);if(window.__SKY_WATER_FAILS__>=3){window.__SKY_WATER_DISABLED__=!0;console.warn("[SkyAtmos] water reflection/refraction passes disabled after repeated failure; flora restored:",_we)}else console.warn("[SkyAtmos] water pass failed, flora restored:",_we)}finally{try{De.setCanopyAndBushesVisible(!0)}catch(_e){}try{De.setReflectionMode(!1)}catch(_e){}Ie.waterGroup.visible=_wg;tt.visible=_tt;wc.visible=_wc;w.visible=_w;D.uMirrorClip.value=0;n.setRenderTarget(ke);n.autoClear=Ve}}}let _e2=performance.now();let _skyT0=performance.now();
 {
   const _diagFlags=window.__SKY_DIAG_FLAGS__||{};
   if(window.__SKY_FORCE_VOLUMETRIC__)M.uniforms.uSimpleSky.value=0;
+  // Self-heal: a failed cache retries on schedule (see
+  // skyCacheFail) instead of pinning the session on direct sky.
+  if(skyCacheFailed&&skyCacheRetryAt!=null&&R>=skyCacheRetryAt){
+    skyCacheFailed=false;skyCacheOk=true;skyCacheReady=false;
+    skyEpochBuild=null;skySliceIdx=0;skyPrefill=0;skySliceErrStreak=0;
+    skyCacheRetries++;skyCacheRetryAt=null;skyCacheReason="";
+    window.__SKY_SKY_CACHE_OK__=true;window.__SKY_SKY_LOW_OK__=true;
+    if(window.console&&console.info)console.info("[SkyAtmos] cloud dome cache retry",skyCacheRetries);
+  }
   const _cacheActive=skyCacheOk&&!skyCacheFailed&&!window.__SKY_SKY_DIRECT__&&!_diagFlags.sky;
   // Frame-dt EMA (for predicting the swap epoch) and the coverage
   // target: direct sky and the water reflection pass read it live;
@@ -6911,10 +6954,16 @@ let I=new ma(640,360,{type:La,minFilter:It,magFilter:It}),q=new ma(640,360,{type
     // cover toward the slider (see build start), so the cached
     // path -- and 60 FPS -- survives the whole drag. Never a
     // mixed-coverage dome: each epoch bakes one cover value.
-    if(skyCacheReady&&!_diagFlags.skyFreeze&&!skyClearFrozen&&R-skyEpochDisp>1.2){
+    // Timeouts scale with measured frame time: a fixed 1.2s reset
+    // an epoch before completion whenever frames ran slow (boot
+    // streaming, heavy scene), and the direct sky shown meanwhile
+    // kept frames slow -- the cache could never engage. An epoch
+    // is skySlices frames; allow 3x that before calling it stale.
+    const _epochTimeout=Math.max(1.2,skySlices*skyFrameDt*3);
+    if(skyCacheReady&&!_diagFlags.skyFreeze&&!skyClearFrozen&&R-skyEpochDisp>_epochTimeout){
       skyCacheReady=false;skyEpochBuild=null;skySliceIdx=0;skyPrefill=0;
     }
-    if(skyEpochBuild!=null&&R-skyEpochBuild>1.2){
+    if(skyEpochBuild!=null&&R-skyEpochBuild>_epochTimeout){
       skyEpochBuild=null;skySliceIdx=0;skyPrefill=0;
     }
     // Clear-sky idle: at exactly 0% the dome is transparent, so
@@ -6970,6 +7019,13 @@ let I=new ma(640,360,{type:La,minFilter:It,magFilter:It}),q=new ma(640,360,{type
         const _sliceW=Math.ceil(skyCacheW/skySlices);
         const _sliceX=Math.min(skyCacheW-_sliceW,skySliceIdx*_sliceW);
         const _prevRT=n.getRenderTarget(),_prevClear=n.autoClear,_prevShadow=n.shadowMap.needsUpdate;
+        // Error isolation: drain the global GL error queue first
+        // (counting strays from other scene work for diag), so the
+        // check after the slice render only sees errors this slice
+        // itself raised. The old swap-time global check blamed the
+        // cache for any scene's stray error and disabled it for
+        // the whole session -- Beach at boot was the trigger.
+        if(skyGl){try{let _stray;while((_stray=skyGl.getError())!==0)skyStrayErrCount++}catch(_e){}}
         try{
           n.autoClear=false;n.shadowMap.needsUpdate=false;
           _buildRT.viewport.set(0,0,skyCacheW,skyCacheH);
@@ -6980,6 +7036,14 @@ let I=new ma(640,360,{type:La,minFilter:It,magFilter:It}),q=new ma(640,360,{type
         }finally{
           _buildRT.scissorTest=false;
           n.setRenderTarget(_prevRT);n.autoClear=_prevClear;n.shadowMap.needsUpdate=_prevShadow;
+        }
+        if(skyGl){
+          let _sliceErr=0;
+          try{_sliceErr=skyGl.getError()}catch(_e){}
+          if(_sliceErr!==0){
+            skySliceErrStreak++;
+            if(skySliceErrStreak>=3)skyCacheFail("GL error "+_sliceErr+" in slice render x3");
+          }else skySliceErrStreak=0;
         }
         skyUpdateCount++;skyLastUpdateMs=performance.now();
         skySliceValid[skySliceIdx]=1;
@@ -7026,23 +7090,18 @@ let I=new ma(640,360,{type:La,minFilter:It,magFilter:It}),q=new ma(640,360,{type
           if(skySliceGpuMs>2.5&&skySlices<32){skySlices=32;skyEpochBuild=null;skySliceIdx=0;skyPrefill=0;skyStepsCooldown=240}
           else if(skySliceGpuMs<0.7&&skySlices>16){skySlices=16;skyEpochBuild=null;skySliceIdx=0;skyPrefill=0;skyStepsCooldown=240}
         }
-        if(skyEpochBuild!=null&&skySliceIdx>=skySlices){
-          // Dome complete. Swap only on a clean GL error check; any
-          // error permanently falls back to the exact direct sky,
-          // never a white screen. Drift age resets to ~0 at swap, so
-          // the compensated old dome and the new dome agree.
-          const _err=skyGl?skyGl.getError():0;
-          if(_err!==0)skyCacheFail("GL error "+_err+" at dome swap");
-          else{
-            skyDispIdx=skyBuildIdx;skyBuildIdx=1-skyDispIdx;
-            skyEpochDisp=skyEpochBuild;skyDispCover=skyBuildCover;
-            skyDispCam.copy(skyBuildCam);
-            skyEpochBuild=null;skySliceIdx=0;skyPrefill=0;
-            skyCacheReady=true;
-          }
-        }else if(skyCacheReady&&skyUpdateCount%180===0){
-          const _err=skyGl?skyGl.getError():0;
-          if(_err!==0)skyCacheFail("GL error "+_err+" during slice update");
+        if(skyEpochBuild!=null&&skySliceIdx>=skySlices&&!skyCacheFailed){
+          // Dome complete: swap. Slice-attributed GL errors are
+          // checked at the slice render above (3 in a row fails
+          // with a scheduled retry); the global error queue is
+          // never consulted here, so another system's stray error
+          // cannot kill the cache. Drift age resets to ~0 at swap,
+          // so the compensated old dome and the new dome agree.
+          skyDispIdx=skyBuildIdx;skyBuildIdx=1-skyDispIdx;
+          skyEpochDisp=skyEpochBuild;skyDispCover=skyBuildCover;
+          skyDispCam.copy(skyBuildCam);
+          skyEpochBuild=null;skySliceIdx=0;skyPrefill=0;
+          skyCacheReady=true;
         }
       }catch(_e){
         skyCacheFail(String(_e&&_e.message||_e));
@@ -7056,7 +7115,7 @@ let I=new ma(640,360,{type:La,minFilter:It,magFilter:It}),q=new ma(640,360,{type
     // overshoot/snap-back. Age cap only guards stalls/freezes and
     // sits above the longest epoch (incl. a watchdog restart) so it
     // never clamps during normal play.
-    skyDriftAge=Math.max(-0.5,Math.min(R-skyEpochDisp,Math.min(1.15,Math.max(0.6,skySlices*skyFrameDt*2.4))));
+    skyDriftAge=Math.max(-0.5,Math.min(R-skyEpochDisp,Math.min(2.5,Math.max(0.6,skySlices*skyFrameDt*2.4))));
     skyCompMat.uniforms.uSkyTexA.value=skyRTs[skyDispIdx].texture;
     // Composite aureole floor + cirrus fade follow the smoothed
     // live cover; cloud alpha itself is the displayed dome's.
@@ -7087,6 +7146,9 @@ let I=new ma(640,360,{type:La,minFilter:It,magFilter:It}),q=new ma(640,360,{type
     clearFrozen:skyClearFrozen,sliceGpuSamples:skySliceGpuSamples,
     sliceCoverPct:skySliceCover==null?null:Math.round(skyCoverUToPct(skySliceCover)),
     driftAgeMs:Math.round(skyDriftAge*1000),epochAgeMs:Math.round((R-skyEpochDisp)*1000),
+    eligible:skyCacheEligible,retries:skyCacheRetries,
+    retryInMs:skyCacheRetryAt!=null?Math.max(0,Math.round((skyCacheRetryAt-R)*1000)):null,
+    strayGlErrors:skyStrayErrCount,sliceErrStreak:skySliceErrStreak,
     bufferW:J.x,bufferH:J.y,
     oldLowResW:Math.round(J.x*0.42),oldLowResH:Math.round(J.y*0.42)
   };

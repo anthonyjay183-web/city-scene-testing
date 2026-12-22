@@ -11,9 +11,10 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="assets/app.css" />
-    <!-- Model files, declared as real references so the hosted page can
+    <!-- Model files, declared as real references so any host can
          resolve/rewrite them even when its document base cannot parse a
-         bare relative path for fetch(). __skyLoadModel reads these hrefs. -->
+         bare relative path for fetch(). __skyLoadModel reads these hrefs.
+         On a plain static server the relative hrefs resolve as-is. -->
     <link rel="preload" as="fetch" type="model/gltf-binary" href="assets/trees/island_tree_01.glb" data-sky-asset="assets/trees/island_tree_01.glb" />
     <link rel="preload" as="fetch" type="model/gltf-binary" href="assets/trees/island_tree_01_lod.glb" data-sky-asset="assets/trees/island_tree_01_lod.glb" />
     <link rel="preload" as="fetch" type="model/gltf-binary" href="assets/trees/tree_small_02.glb" data-sky-asset="assets/trees/tree_small_02.glb" />
@@ -24,6 +25,14 @@
     <link rel="preload" as="fetch" type="model/gltf-binary" href="assets/trees/fir_sapling_lod.glb" data-sky-asset="assets/trees/fir_sapling_lod.glb" />
     <link rel="preload" as="fetch" type="model/gltf-binary" href="assets/bushes/fern_02.glb" data-sky-asset="assets/bushes/fern_02.glb" />
     <link rel="alternate" type="text/javascript" href="assets/models-data.js" data-sky-models-data />
+    <!-- Beach assets (Coast Sand 02 4K + props/palm, credits in CREDITS.md)
+         are broken into base64 text chunks under assets/beach/chunks/
+         so each piece can be pulled individually and no file
+         approaches GitHub size limits. manifest.json lists every
+         asset (size, sha256, chunk files); the chunk loader in the
+         model-loading script below fetches and reassembles them
+         into Blobs/ArrayBuffers at runtime. -->
+    <link rel="alternate" type="application/json" href="assets/beach/chunks/manifest.json" data-sky-beach-chunks />
     <!-- City road PBR: "American Road" by jimbogies (CC BY
          4.0, see assets/city/american-road-LICENSE-CREDIT.txt)
          -- plain-lane crop of its RoadLines maps, made
@@ -356,7 +365,7 @@
     <script>
       // Model loading that does not depend on the document base URL.
       //
-      // In the hosted Space the document base evidently cannot parse a bare
+      // On some hosts the document base evidently cannot parse a bare
       // relative path ("Failed to construct 'Request': Failed to parse URL
       // from assets/trees/island_tree_01.glb"), and that throw is
       // synchronous inside GLTFLoader.load(), so it bypassed the loaders'
@@ -531,7 +540,7 @@
         //
         // GLTFLoader turns each embedded image into a blob: URL and loads
         // it with ImageBitmapLoader (fetch + createImageBitmap). In the
-        // hosted Space's sandboxed iframe that load fails, and three.js
+        // sandboxed iframes that load can fail, and three.js
         // silently substitutes a null texture (loadTextureImage catches
         // and returns null): every tree/fern/grass material then renders
         // untextured white with alpha = 1, so alphaTest discards nothing
@@ -765,6 +774,194 @@
           return bytes.buffer;
         }
 
+
+        // ---- Chunked Beach assets (base64 text chunks) ----
+        // Beach binaries (Coast Sand 02 4K maps, prop/palm GLBs) ship
+        // as base64 text chunks under assets/beach/chunks/ so every
+        // file stays small and individually pullable. This loader
+        // fetches an asset's chunks, decodes and concatenates them
+        // back into the exact original bytes (size checked, SHA-256
+        // verified where crypto.subtle is available), and caches the
+        // result. Manifest: assets/beach/chunks/manifest.json.
+        var CHUNKED_ASSETS = {
+                  "assets/beach/sand_diff_4k.jpg": {
+                            "size": 10132736,
+                            "sha256": "53e8d16ab3bd4100d75a71eb79b17e9d6c3a0464a530883057af24ba73bf7262",
+                            "mime": "image/jpeg",
+                            "chunks": [
+                                      "assets/beach/chunks/sand_diff_4k.jpg.000.b64",
+                                      "assets/beach/chunks/sand_diff_4k.jpg.001.b64",
+                                      "assets/beach/chunks/sand_diff_4k.jpg.002.b64",
+                                      "assets/beach/chunks/sand_diff_4k.jpg.003.b64",
+                                      "assets/beach/chunks/sand_diff_4k.jpg.004.b64"
+                            ]
+                  },
+                  "assets/beach/sand_normal_gl_4k.jpg": {
+                            "size": 15867624,
+                            "sha256": "24317543fd903822db8afc7ea4b263d329cec347b62985a34070bd0010b04c6e",
+                            "mime": "image/jpeg",
+                            "chunks": [
+                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.000.b64",
+                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.001.b64",
+                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.002.b64",
+                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.003.b64",
+                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.004.b64",
+                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.005.b64",
+                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.006.b64",
+                                      "assets/beach/chunks/sand_normal_gl_4k.jpg.007.b64"
+                            ]
+                  },
+                  "assets/beach/sand_rough_4k.jpg": {
+                            "size": 5172282,
+                            "sha256": "cc499415410e9f7e7eb8b72d42d35e007a2caaefda0fde3d2cf727acfd651ced",
+                            "mime": "image/jpeg",
+                            "chunks": [
+                                      "assets/beach/chunks/sand_rough_4k.jpg.000.b64",
+                                      "assets/beach/chunks/sand_rough_4k.jpg.001.b64",
+                                      "assets/beach/chunks/sand_rough_4k.jpg.002.b64"
+                            ]
+                  },
+                  "assets/beach/sand_ao_4k.jpg": {
+                            "size": 9539784,
+                            "sha256": "9a87ef9b0b331edfa94db635f61c91234feba950b12261339ce7278ad474bf52",
+                            "mime": "image/jpeg",
+                            "chunks": [
+                                      "assets/beach/chunks/sand_ao_4k.jpg.000.b64",
+                                      "assets/beach/chunks/sand_ao_4k.jpg.001.b64",
+                                      "assets/beach/chunks/sand_ao_4k.jpg.002.b64",
+                                      "assets/beach/chunks/sand_ao_4k.jpg.003.b64",
+                                      "assets/beach/chunks/sand_ao_4k.jpg.004.b64"
+                            ]
+                  },
+                  "assets/beach/beach_umbrella.glb": {
+                            "size": 149800,
+                            "sha256": "aebb92938adc8c4fefd0080e8da010c028e0c6649459b2c289da84081e79105a",
+                            "mime": "model/gltf-binary",
+                            "chunks": [
+                                      "assets/beach/chunks/beach_umbrella.glb.000.b64"
+                            ]
+                  },
+                  "assets/beach/beach_chair.glb": {
+                            "size": 7299952,
+                            "sha256": "e0fdb9c033b115b5adc099f3cb864d3f386919fc54894acc07c717668edd5695",
+                            "mime": "model/gltf-binary",
+                            "chunks": [
+                                      "assets/beach/chunks/beach_chair.glb.000.b64",
+                                      "assets/beach/chunks/beach_chair.glb.001.b64",
+                                      "assets/beach/chunks/beach_chair.glb.002.b64",
+                                      "assets/beach/chunks/beach_chair.glb.003.b64"
+                            ]
+                  },
+                  "assets/beach/beach_ball_free_download.glb": {
+                            "size": 60040,
+                            "sha256": "e55453aeaf6e036483f143ba1e2907bac7fbea0b1d6f3db7ef9abf5d48a6cfd1",
+                            "mime": "model/gltf-binary",
+                            "chunks": [
+                                      "assets/beach/chunks/beach_ball_free_download.glb.000.b64"
+                            ]
+                  },
+                  "assets/beach/volleyball_net_no_texture.glb": {
+                            "size": 649244,
+                            "sha256": "27c33a8b3de540e233ec1f72d5c1160e7a2d9d0522622f52c5298239022b4de1",
+                            "mime": "model/gltf-binary",
+                            "chunks": [
+                                      "assets/beach/chunks/volleyball_net_no_texture.glb.000.b64"
+                            ]
+                  },
+                  "assets/beach/sand_castle_from_poly_by_google.glb": {
+                            "size": 85848,
+                            "sha256": "6476f049c81413d9c047df7d90ee964a631434deb515469574f6b24fcc405ac1",
+                            "mime": "model/gltf-binary",
+                            "chunks": [
+                                      "assets/beach/chunks/sand_castle_from_poly_by_google.glb.000.b64"
+                            ]
+                  },
+                  "assets/beach/floaties.glb": {
+                            "size": 721652,
+                            "sha256": "235f6682d1f17e4cdca5bbf062d4bf7c2c3c406437f5d81b4c77f03ae3a71f68",
+                            "mime": "model/gltf-binary",
+                            "chunks": [
+                                      "assets/beach/chunks/floaties.glb.000.b64"
+                            ]
+                  },
+                  "assets/beach/palm_tree.glb": {
+                            "size": 18310496,
+                            "sha256": "59a4074f791662326274a497e945eb70a2bbf4105e9dc28f24934a7729b11e1b",
+                            "mime": "model/gltf-binary",
+                            "chunks": [
+                                      "assets/beach/chunks/palm_tree.glb.000.b64",
+                                      "assets/beach/chunks/palm_tree.glb.001.b64",
+                                      "assets/beach/chunks/palm_tree.glb.002.b64",
+                                      "assets/beach/chunks/palm_tree.glb.003.b64",
+                                      "assets/beach/chunks/palm_tree.glb.004.b64",
+                                      "assets/beach/chunks/palm_tree.glb.005.b64",
+                                      "assets/beach/chunks/palm_tree.glb.006.b64",
+                                      "assets/beach/chunks/palm_tree.glb.007.b64",
+                                      "assets/beach/chunks/palm_tree.glb.008.b64"
+                            ]
+                  }
+        };
+        var chunkedCache = {};
+        function fetchChunkText(chunkPath) {
+          var urls = candidates(chunkPath).map(function (c) { return c.url; });
+          if (urls.indexOf(chunkPath) < 0) urls.push(chunkPath);
+          var seq = Promise.reject(new Error('no candidate'));
+          urls.forEach(function (url) {
+            seq = seq.catch(function () {
+              return fetch(url).then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
+                return r.text();
+              });
+            });
+          });
+          return seq;
+        }
+        function fetchChunkedAsset(path) {
+          var entry = CHUNKED_ASSETS[path];
+          if (!entry) return Promise.reject(new Error('Not a chunked asset: ' + path));
+          if (!chunkedCache[path]) {
+            chunkedCache[path] = Promise.all(entry.chunks.map(fetchChunkText))
+              .then(function (texts) {
+                var parts = texts.map(function (t) {
+                  return new Uint8Array(decodeBase64(t.replace(/\s+/g, '')));
+                });
+                var total = parts.reduce(function (n, p) { return n + p.length; }, 0);
+                if (total !== entry.size) {
+                  throw new Error('Chunked asset size mismatch for ' + path +
+                    ': got ' + total + ', expected ' + entry.size);
+                }
+                var out = new Uint8Array(total);
+                var off = 0;
+                parts.forEach(function (p) { out.set(p, off); off += p.length; });
+                var buf = out.buffer;
+                if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+                  return crypto.subtle.digest('SHA-256', buf).then(function (hash) {
+                    var hex = Array.prototype.map.call(new Uint8Array(hash),
+                      function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+                    if (hex !== entry.sha256) {
+                      throw new Error('Chunked asset SHA-256 mismatch for ' + path);
+                    }
+                    return buf;
+                  });
+                }
+                return buf;
+              })
+              .catch(function (err) {
+                delete chunkedCache[path];
+                throw err;
+              });
+          }
+          return chunkedCache[path];
+        }
+        window.__SKY_CHUNKED_ASSETS__ = CHUNKED_ASSETS;
+        window.__skyFetchChunkedAsset = fetchChunkedAsset;
+        window.__skyFetchChunkedBlob = function (path) {
+          var entry = CHUNKED_ASSETS[path];
+          return fetchChunkedAsset(path).then(function (buf) {
+            return new Blob([buf], { type: entry ? entry.mime : 'application/octet-stream' });
+          });
+        };
+
         window.__skyAssetCandidates = candidates;
         window.__skyLoadModel = function (loader, path, onLoad, onProgress, onError, options) {
           // options.optional: asset deliberately absent from some
@@ -823,6 +1020,15 @@
             }
           }
           try {
+            if (CHUNKED_ASSETS[path]) {
+              attempted.push('assets/beach/chunks/ (' +
+                CHUNKED_ASSETS[path].chunks.length + ' base64 chunks)');
+              fetchChunkedAsset(path)
+                .then(function (buf) { return parseBuffer(loader, buf); })
+                .then(deliver)
+                .catch(function (err) { if (!loaded) fail(err); });
+              return;
+            }
             var seq = Promise.resolve();
             candidates(path).forEach(function (candidate) {
               seq = seq.then(function () {
@@ -1093,7 +1299,14 @@
             // original for software GL, no half-float support, Y A/B,
             // and the sky-split phases (each part compiled out via
             // defines, so its shader code and fetches truly vanish).
-            var direct = d.software || !(d.skyCacheOk || d.skyLowOk) || flags.skyDirect ||
+            // Live cache eligibility (app.js owns it and self-heals
+            // with retries); d.skyCacheOk is a boot-time snapshot
+            // and must not pin the scene on direct sky after a
+            // transient failure, nor claim cache after a real one.
+            var cacheOk = typeof window.__SKY_SKY_CACHE_OK__ === 'boolean'
+              ? window.__SKY_SKY_CACHE_OK__
+              : (d.skyCacheOk || d.skyLowOk);
+            var direct = d.software || !cacheOk || flags.skyDirect ||
               flags.skyNoGrad || flags.skyNoSun || flags.clouds || flags.skyNoGrain;
             window.__SKY_SKY_DIRECT__ = direct;
             // While a fresh dome is building (startup prefill, or a
@@ -1344,7 +1557,7 @@
                 window.__SKY_FLORA_COUNTS__.lilies + ' lily pads'
               : '') + '\n' +
             'scene: ' + (sceneInfo ? sceneInfo.label + ' — ' + sceneInfo.systems : 'Meadow') +
-            '  (Scene button or T toggles Meadow/City; V cycles City views;\n' +
+            '  (Scene button or T toggles Meadow/Beach/City; V cycles City views;\n' +
             '   bench measures this scene — use Bench @ locked Q0 per scene)\n' +
             (window.__SKY_CITY__ && window.__SKY_CITY__.built
               ? 'city: ' + window.__SKY_CITY__.note + '\n'
@@ -1587,8 +1800,8 @@
           { id: 'skyNoGrain', label: 'Sky grain+cirrus off (direct)', diag: true, flags: { skyDirect: true, skyNoGrain: true } },
           { id: 'sky', label: 'Sky mesh off (gradient+sun+clouds)' },
           { id: 'terrain', label: 'Terrain/dirt off' },
-          { id: 'waterRefl', label: 'Water reflection pass off' },
-          { id: 'waterRefr', label: 'Water refraction pass off' },
+          { id: 'waterRefl', label: 'Water planar reflection pass off (Meadow + Beach)' },
+          { id: 'waterRefr', label: 'Water refraction pass off (Meadow + Beach)' },
           // Shadow/tonemap toggles recompile many programs; give them
           // a long settle so the phase measures cost, not the stall
           // (shadow row previously produced no result at all).
@@ -1596,7 +1809,7 @@
           { id: 'trees', label: 'Trees/ferns off' },
           // City roads/sidewalks/baseplate (City only): baseline
           // there includes the full street grid; this phase prices
-          // it. In Meadow it never renders, so it saves ~0 there.
+          // it. In Meadow/Beach it never renders, so it saves ~0 there.
           { id: 'city', label: 'City roads/sidewalks/baseplate off (City scene)' },
           // 3D blades are ALL the grass now (GLB cards + tufts
           // removed; near/mid/far blade rings to ~54m, baked
@@ -1610,6 +1823,21 @@
           { id: 'foliage', label: 'Grass + trees/ferns off' },
           { id: 'tonemap', label: 'Tone mapping/post off', settleMs: 2500, stableMs: 8000, measureMs: 3000 },
           { id: 'ui', label: 'Editor gizmo/UI overlays off' },
+          // Beach cost split (Beach scene only; skipped in Meadow so
+          // its bench length/history is unchanged). Sequencing per
+          // Anthony: base scene first, then foam/animation must earn
+          // their cost — these rows price each layer separately.
+          { id: 'beachWater', label: 'Beach water surface off (shallow + ocean disc)', beachOnly: true, beach: { shallow: false, disc: false } },
+          { id: 'beachShallow', label: 'Beach shallow water off (disc only)', beachOnly: true, beach: { shallow: false } },
+          { id: 'beachDisc', label: 'Beach ocean disc off (shallow only)', beachOnly: true, beach: { disc: false } },
+          { id: 'beachFoam', label: 'Beach water foam/swash edge off', beachOnly: true, beach: { foam: false } },
+          { id: 'beachAnim', label: 'Beach water animation frozen (time held)', beachOnly: true, beach: { anim: false } },
+          { id: 'beachDetail', label: 'Beach water fine wave-normal layer off (Meadow 3rd layer)', beachOnly: true, beach: { detail: false } },
+          { id: 'beachSandDetail', label: 'Beach sand tiling breakup + caustics + sparkle off', beachOnly: true, beach: { sandDetail: false } },
+          { id: 'beachSand', label: 'Beach sand mesh off', beachOnly: true, beach: { sand: false } },
+          { id: 'beachProps', label: 'Beach props off (all, incl. palms)', beachOnly: true, beach: { propsAll: false } },
+          { id: 'beachPalms', label: 'Beach palms off', beachOnly: true, beach: { props: { palms: false } } },
+          { id: 'beachPost', label: 'Beach post-pass off (motion blur + coastal mist)', beachOnly: true, beach: { post: false } },
         ];
 
         function applyPhase(id) {
@@ -1619,6 +1847,9 @@
           setToneMappingOff(false);
           setUiHidden(false);
           setTreesVisible(true);
+          // Beach layers return to all-on for every phase, then the
+          // phase's own beach overrides apply (baseline = all-on).
+          if (window.__SKY_BEACH_PERF__) window.__SKY_BEACH_PERF__.reset();
           var phase = null;
           PHASES.forEach(function (p) { if (p.id === id) phase = p; });
           if (phase && phase.flags) {
@@ -1627,6 +1858,9 @@
           flags.coverPct = phase && typeof phase.coverPct === 'number'
             ? phase.coverPct : 40; // scattered default
           flags.sliceTimer = !!(phase && phase.sliceTimer);
+          if (phase && phase.beach && window.__SKY_BEACH_PERF__) {
+            window.__SKY_BEACH_PERF__.applyOverrides(phase.beach);
+          }
           if (id === 'tonemap') {
             flags.tonemap = true;
             setToneMappingOff(true);
@@ -1636,7 +1870,8 @@
           } else if (id === 'foliage') {
             flags.grass = true;
             flags.trees = true;
-          } else if (id !== 'baseline' && !(phase && phase.flags)) {
+          } else if (id !== 'baseline' && !(phase && phase.flags) &&
+              !(phase && phase.beach)) {
             flags[id] = true;
           }
         }
@@ -2391,7 +2626,11 @@
 
           var results = [];
           var drift = null;
-          var totalSteps = PHASES.length + 1;
+          var inBeach = (window.__SKY_ACTIVE_SCENE__ || 'meadow') === 'beach';
+          var activePhases = PHASES.filter(function (p) {
+            return !p.beachOnly || inBeach;
+          });
+          var totalSteps = activePhases.length + 1;
           function progress(step, label) {
             textEl.textContent =
               'FPS CULPRIT TEST — step ' + step + '/' + totalSteps + ': ' + label + '\n' +
@@ -2401,9 +2640,9 @@
 
           (async function run() {
             try {
-              for (var i = 0; i < PHASES.length; i++) {
+              for (var i = 0; i < activePhases.length; i++) {
                 if (state.cancelled) break;
-                var phase = PHASES[i];
+                var phase = activePhases[i];
                 progress(i + 1, phase.label);
                 applyPhase(phase.id);
                 // Cover-sweep phases price slice ms: the slice GPU
@@ -2423,7 +2662,7 @@
                 if (state.cancelled) break;
               }
               window.__SKY_GPU_TIMER_ON__ = true;
-              if (!state.cancelled && results.length === PHASES.length) {
+              if (!state.cancelled && results.length === activePhases.length) {
                 progress(totalSteps, 'Baseline recheck (drift)');
                 applyPhase('baseline');
                 await wait(900, state);
@@ -2443,6 +2682,7 @@
             } finally {
               // Restore exactly what was there before the test.
               Object.keys(flags).forEach(function (k) { flags[k] = priorFlags[k]; });
+              if (window.__SKY_BEACH_PERF__) window.__SKY_BEACH_PERF__.reset();
               setToneMappingOff(!!priorFlags.tonemap);
               setUiHidden(false);
               if (priorFlags.ui) setUiHidden(true);
@@ -2552,6 +2792,422 @@
           isRunning: function () { return !!bench; },
         };
 
+        // ---- manual Bench marker / per-system toggle panel --------------
+        // Anthony's culprit finder: open with M or the diag-panel
+        // "Manual toggles (M)" button. Every toggle truly removes the
+        // system's render + per-frame update cost (visibility/uniform
+        // gates in the beach hook, diag flags for engine systems),
+        // default is all-on = normal Q0, closing the panel (or Reset)
+        // restores all-on, and nothing is persisted. Readout updates
+        // 4x/sec; frame deltas are collected in a ring buffer.
+        var manualBtn = makeBtn('Manual toggles (M)');
+        var mPanel = document.createElement('div');
+        mPanel.id = 'sky-manual-toggles';
+        mPanel.style.cssText =
+          'position:fixed;right:12px;top:12px;z-index:9999;display:none;' +
+          'background:rgba(5,10,8,0.94);color:#b7f4c8;' +
+          'border:1px solid rgba(120,255,170,0.45);border-radius:8px;' +
+          'padding:10px 12px;font:11px/1.5 ui-monospace,Menlo,Consolas,monospace;' +
+          'width:min(340px,94vw);max-height:92vh;overflow:auto;pointer-events:auto';
+        document.body.appendChild(mPanel);
+        var mTitle = document.createElement('div');
+        mTitle.style.cssText = 'font-weight:700;color:#eaffef';
+        mTitle.textContent = 'Manual FPS toggles — Bench marker';
+        mPanel.appendChild(mTitle);
+        var mReadout = document.createElement('div');
+        mReadout.style.cssText = 'white-space:pre-wrap;margin:6px 0;color:#d8ffe2';
+        mPanel.appendChild(mReadout);
+        var mBtnRow = document.createElement('div');
+        mBtnRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:6px 0';
+        mPanel.appendChild(mBtnRow);
+        function mMakeBtn(label) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = label;
+          b.style.cssText =
+            'background:#123524;color:#d8ffe2;border:1px solid rgba(120,255,170,0.55);' +
+            'border-radius:6px;padding:5px 9px;font:600 11px ui-monospace,Menlo,Consolas,monospace;cursor:pointer';
+          mBtnRow.appendChild(b);
+          return b;
+        }
+        var mAllOnBtn = mMakeBtn('All On');
+        var mAllOffBtn = mMakeBtn('All Off (base)');
+        var mResetBtn = mMakeBtn('Reset');
+        var mCopyBtn = mMakeBtn('Copy Report');
+        var mCloseBtn = mMakeBtn('Close (restores all-on)');
+        var mList = document.createElement('div');
+        mPanel.appendChild(mList);
+        var mNote = document.createElement('div');
+        mNote.style.cssText = 'margin-top:8px;color:#8fd8a8';
+        mNote.textContent =
+          'Toggle one system at a time, wait ~2s, read the delta vs the ' +
+          'all-on baseline. Shadows/ACES toggles recompile shaders — ' +
+          'give those a few seconds. Closing restores everything.';
+        mPanel.appendChild(mNote);
+
+        function beachPerf() { return window.__SKY_BEACH_PERF__ || null; }
+        var shadowUpdatesBlocked = false;
+        var shadowGateInstalled = false;
+        function installShadowGate() {
+          if (shadowGateInstalled) return;
+          var renderer = window.__SKY_RENDERER__;
+          if (!renderer || !renderer.shadowMap) return;
+          try {
+            var sm = renderer.shadowMap;
+            var current = !!sm.needsUpdate;
+            Object.defineProperty(sm, 'needsUpdate', {
+              configurable: true,
+              enumerable: true,
+              get: function () { return current; },
+              set: function (v) {
+                // While shadow updates are toggled off, refresh
+                // requests are dropped (the existing map is reused
+                // exactly); re-enabling lets the next request through.
+                if (v && shadowUpdatesBlocked) return;
+                current = !!v;
+              },
+            });
+            shadowGateInstalled = true;
+          } catch (e) { /* gate unavailable; toggle reports as-is */ }
+        }
+
+        // id, label, group, apply(on)
+        var M_TOGGLES = [
+          ['shallow', 'Shallow water surface', 'Beach water', function (on) { var p = beachPerf(); if (p) p.set('shallow', on); }],
+          ['disc', 'Ocean disc (horizon water)', 'Beach water', function (on) { var p = beachPerf(); if (p) p.set('disc', on); }],
+          ['foam', 'Water foam / swash edge', 'Beach water', function (on) { var p = beachPerf(); if (p) p.set('foam', on); }],
+          ['anim', 'Water animation (off = time frozen)', 'Beach water', function (on) { var p = beachPerf(); if (p) p.set('anim', on); }],
+          ['detail', 'Water fine wave-normal layer (Meadow 3rd layer)', 'Beach water', function (on) { var p = beachPerf(); if (p) p.set('detail', on); }],
+          ['refl', 'Meadow planar reflection pass (off = analytic sky)', 'Beach water', function (on) { var p = beachPerf(); if (p) p.set('refl', on); }],
+          ['refr', 'Meadow refraction pass (off = analytic bed)', 'Beach water', function (on) { var p = beachPerf(); if (p) p.set('refr', on); }],
+          ['sandDetail', 'Sand tiling breakup + caustics + sparkle', 'Beach sand & props', function (on) { var p = beachPerf(); if (p) p.set('sandDetail', on); }],
+          ['sand', 'Sand mesh (whole terrain)', 'Beach sand & props', function (on) { var p = beachPerf(); if (p) p.set('sand', on); }],
+          ['palms', 'Palm trees (all 3)', 'Beach sand & props', function (on) { var p = beachPerf(); if (p) p.setProp('palms', on); }],
+          ['umbrella', 'Beach umbrella', 'Beach sand & props', function (on) { var p = beachPerf(); if (p) p.setProp('umbrella', on); }],
+          ['chair', 'Beach chair', 'Beach sand & props', function (on) { var p = beachPerf(); if (p) p.setProp('chair', on); }],
+          ['ball', 'Beach ball', 'Beach sand & props', function (on) { var p = beachPerf(); if (p) p.setProp('ball', on); }],
+          ['net', 'Volleyball net', 'Beach sand & props', function (on) { var p = beachPerf(); if (p) p.setProp('net', on); }],
+          ['castle', 'Sand castle', 'Beach sand & props', function (on) { var p = beachPerf(); if (p) p.setProp('castle', on); }],
+          ['floaties', 'Floaties', 'Beach sand & props', function (on) { var p = beachPerf(); if (p) p.setProp('floaties', on); }],
+          ['post', 'Beach post-pass (motion blur + coastal mist)', 'Beach sand & props', function (on) { var p = beachPerf(); if (p) p.set('post', on); }],
+          ['sky', 'Sky / clouds (whole sky mesh)', 'Shared', function (on) { flags.sky = !on; }],
+          ['cloudUpdates', 'Cloud cache slice updates (off = frozen dome)', 'Shared', function (on) { flags.skyFreeze = !on; }],
+          ['shadows', 'Sun shadows (cast + receive)', 'Shared', function (on) { flags.shadow = !on; }],
+          ['shadowUpdates', 'Shadow map updates (off = reuse map)', 'Shared', function (on) {
+            installShadowGate();
+            shadowUpdatesBlocked = !on;
+            var r = window.__SKY_RENDERER__;
+            if (on && r && r.shadowMap) r.shadowMap.needsUpdate = true;
+          }],
+          ['aces', 'ACES tone mapping (engine has no bloom pass)', 'Shared', function (on) { setToneMappingOff(!on); }],
+          ['ui', 'Editor UI overlay', 'Shared', function (on) { setUiHidden(!on); }],
+          ['grass', 'Meadow grass (3D blades, all)', 'Meadow', function (on) { flags.grass = !on; flags.blades3d = !on; }],
+          ['trees', 'Meadow trees / ferns', 'Meadow', function (on) { flags.trees = !on; if (on) setTreesVisible(true); }],
+          ['terrain', 'Meadow terrain', 'Meadow', function (on) { flags.terrain = !on; }],
+          ['meadowWater', 'Meadow water (passes + surface)', 'Meadow', function (on) { flags.water = !on; }],
+        ];
+        var mState = {};
+        var mMeasured = {}; // id -> {meanMs, deltaMs} after its last toggle
+        var mRowBtns = {};
+        var mOpen = false;
+        var mBaseline = null; // {meanMs, fps}
+        var mDeltas = [];
+        var mLastTs = null;
+        var mSettleUntil = 0;
+        var mPendingMeasure = null; // toggle id awaiting settled measure
+        var mMeasureFrames = [];
+        var mReadoutTimer = null;
+        M_TOGGLES.forEach(function (t) { mState[t[0]] = true; });
+
+        var lastGroup = null;
+        M_TOGGLES.forEach(function (t) {
+          if (t[2] !== lastGroup) {
+            lastGroup = t[2];
+            var h = document.createElement('div');
+            h.style.cssText = 'margin:8px 0 3px;color:#8fd8a8;font-weight:700';
+            h.textContent = lastGroup;
+            mList.appendChild(h);
+          }
+          var row = document.createElement('div');
+          row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:1px 0';
+          var lab = document.createElement('span');
+          lab.textContent = t[1];
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.style.cssText =
+            'min-width:52px;background:#14532d;color:#dcfce7;' +
+            'border:1px solid rgba(120,255,170,0.5);border-radius:5px;' +
+            'padding:3px 8px;font:700 11px ui-monospace,Menlo,Consolas,monospace;cursor:pointer';
+          btn.textContent = 'ON';
+          btn.setAttribute('aria-label', 'Toggle ' + t[1]);
+          btn.addEventListener('click', function () {
+            mSetToggle(t[0], !mState[t[0]], true);
+          });
+          row.appendChild(lab);
+          row.appendChild(btn);
+          mList.appendChild(row);
+          mRowBtns[t[0]] = btn;
+        });
+
+        function mRefreshRows() {
+          M_TOGGLES.forEach(function (t) {
+            var btn = mRowBtns[t[0]];
+            var on = mState[t[0]];
+            var meas = mMeasured[t[0]];
+            btn.textContent = on ? 'ON' : 'OFF';
+            btn.style.background = on ? '#14532d' : '#3f1d1d';
+            btn.style.color = on ? '#dcfce7' : '#fecaca';
+            btn.title = meas
+              ? 'Last toggle measured ' + fmt(meas.meanMs, 2) + 'ms mean' +
+                (isFinite(meas.deltaMs)
+                  ? ' (' + (meas.deltaMs >= 0 ? '+' : '') + fmt(meas.deltaMs, 2) + 'ms vs baseline)'
+                  : '')
+              : t[1];
+          });
+        }
+        function mAllOn() {
+          return M_TOGGLES.every(function (t) { return mState[t[0]]; });
+        }
+        function mSetToggle(id, on, measure) {
+          var t = null;
+          M_TOGGLES.forEach(function (x) { if (x[0] === id) t = x; });
+          if (!t) return;
+          mState[id] = !!on;
+          try { t[3](!!on); } catch (e) { /* toggle must not crash scene */ }
+          mRefreshRows();
+          // Settle window: ignore frames while shaders recompile /
+          // pipelines refill, then measure a clean 60-frame mean.
+          mSettleUntil = performance.now() + 700;
+          mDeltas.length = 0;
+          mMeasureFrames = [];
+          mPendingMeasure = measure ? id : null;
+          if (mAllOn()) mPendingMeasure = '__baseline__';
+        }
+        function mSetAll(on) {
+          M_TOGGLES.forEach(function (t) {
+            mState[t[0]] = !!on;
+            try { t[3](!!on); } catch (e) {}
+          });
+          mRefreshRows();
+          mSettleUntil = performance.now() + 700;
+          mDeltas.length = 0;
+          mMeasureFrames = [];
+          mPendingMeasure = on ? '__baseline__' : null;
+        }
+        function mRollingMean() {
+          if (mDeltas.length < 10) return NaN;
+          var s = 0;
+          for (var i = 0; i < mDeltas.length; i++) s += mDeltas[i];
+          return s / mDeltas.length;
+        }
+        function mFrame(ts) {
+          if (!mOpen) return;
+          requestAnimationFrame(mFrame);
+          if (mLastTs !== null) {
+            var d = ts - mLastTs;
+            if (d > 0 && d <= 250 && performance.now() >= mSettleUntil) {
+              mDeltas.push(d);
+              if (mDeltas.length > 120) mDeltas.shift();
+              if (mPendingMeasure) {
+                mMeasureFrames.push(d);
+                if (mMeasureFrames.length >= 60) {
+                  var s = 0;
+                  mMeasureFrames.forEach(function (x) { s += x; });
+                  var mean = s / mMeasureFrames.length;
+                  if (mPendingMeasure === '__baseline__') {
+                    mBaseline = { meanMs: mean, fps: 1000 / mean };
+                  } else {
+                    mMeasured[mPendingMeasure] = {
+                      meanMs: mean,
+                      deltaMs: mBaseline ? mean - mBaseline.meanMs : NaN,
+                      on: mState[mPendingMeasure],
+                    };
+                  }
+                  mPendingMeasure = null;
+                  mMeasureFrames = [];
+                  mRefreshRows();
+                }
+              }
+            }
+          }
+          mLastTs = ts;
+        }
+        function mSkyLine() {
+          var c = window.__SKY_SKY_CACHE__ || {};
+          if (window.__SKY_SKY_DIRECT__) {
+            return 'Sky path: DIRECT full-res raymarch' +
+              (c.reason ? ' (' + c.reason + ')' : '') +
+              ' — sky toggle delta will be huge; cache should be on';
+          }
+          return 'Sky path: CACHE dome ' + (c.w || '?') + 'x' + (c.h || '?') +
+            ', ' + (c.slices || '?') + ' slices, ready ' +
+            (c.ready ? 'yes' : 'prefilling ' + (c.validSlices || 0) + '/' + (c.slices || '?')) +
+            (c.sliceGpuMs != null ? ', slice ~' + fmt(c.sliceGpuMs, 2) + 'ms GPU' : '') +
+            (c.retries ? ', retries ' + c.retries : '') +
+            (c.strayGlErrors ? ', stray GL errors drained ' + c.strayGlErrors : '');
+        }
+        function mWaterLine() {
+          var w = window.__SKY_BEACH_WATER__ || {};
+          return 'Beach water: ' + (w.line || 'Meadow ocean model (passes not started)');
+        }
+        function mSandLine() {
+          var s = window.__SKY_SAND_MAPS__ || {};
+          return 'Sand PBR: Coast Sand 02 diff ' + (s.diff || '?') +
+            ', normal ' + (s.normal || '?') +
+            ', rough ' + (s.rough || '?') +
+            ', AO ' + (s.ao || '?') +
+            ' (5m tile, normalScale 0.85)';
+        }
+        function mUpdateReadout() {
+          if (!mOpen) return;
+          var mean = mRollingMean();
+          var st = window.__SKY_STATS__ || {};
+          var renderer = window.__SKY_RENDERER__;
+          var info = renderer && renderer.info ? renderer.info : null;
+          var lines = [];
+          lines.push('Scene: ' + (window.__SKY_SCENE_INFO__
+            ? window.__SKY_SCENE_INFO__().label : '?') +
+            '  tier Q' + (st.qualityTier != null ? st.qualityTier : '—') +
+            '  pixelRatio ' + fmt(st.pixelRatio, 2));
+          if (isFinite(mean)) {
+            lines.push('Now: ' + fmt(1000 / mean, 1) + ' FPS  mean ' +
+              fmt(mean, 2) + 'ms (' + mDeltas.length + ' frames)');
+          } else {
+            lines.push('Now: settling…');
+          }
+          if (mBaseline) {
+            var dMs = isFinite(mean) ? mean - mBaseline.meanMs : NaN;
+            lines.push('All-on baseline: ' + fmt(mBaseline.fps, 1) +
+              ' FPS  mean ' + fmt(mBaseline.meanMs, 2) + 'ms' +
+              (isFinite(dMs)
+                ? '  delta ' + (dMs >= 0 ? '+' : '') + fmt(dMs, 2) + 'ms'
+                : ''));
+          } else {
+            lines.push('All-on baseline: measuring… (All On re-captures)');
+          }
+          var calls = info && info.render ? info.render.calls : st.drawCalls;
+          var tris = info && info.render ? info.render.triangles : st.triangles;
+          var mem = info && info.memory ? info.memory : null;
+          lines.push('Draw calls ' + (calls != null ? calls : '—') +
+            '  triangles ' + (tris != null ? (tris / 1e6).toFixed(2) + 'M' : '—') +
+            (mem ? '  GPU textures ' + mem.textures + '  geometries ' + mem.geometries : ''));
+          lines.push(mSkyLine());
+          lines.push(mWaterLine());
+          lines.push(mSandLine());
+          var off = M_TOGGLES.filter(function (t) { return !mState[t[0]]; })
+            .map(function (t) { return t[1]; });
+          lines.push(off.length ? 'OFF: ' + off.join('; ') : 'Everything ON (= normal Q0)');
+          mReadout.textContent = lines.join('\n');
+        }
+        function mReportText() {
+          var st = window.__SKY_STATS__ || {};
+          var renderer = window.__SKY_RENDERER__;
+          var size = { x: 0, y: 0 };
+          try {
+            size = renderer.getDrawingBufferSize({
+              x: 0, y: 0,
+              set: function (x, y) { this.x = x; this.y = y; return this; },
+            });
+          } catch (e) {}
+          var mean = mRollingMean();
+          var lines = [];
+          lines.push('Sky Atmos Engine — manual toggle report');
+          lines.push('Scene: ' + (window.__SKY_SCENE_INFO__
+            ? window.__SKY_SCENE_INFO__().label : '?') +
+            '  tier Q' + (st.qualityTier != null ? st.qualityTier : '—') +
+            '  buffer ' + size.x + 'x' + size.y +
+            '  pixelRatio ' + fmt(st.pixelRatio, 2) +
+            '  DPR ' + fmt(window.devicePixelRatio || 1, 2));
+          lines.push('GPU: ' + gpuString());
+          lines.push(mSkyLine());
+          lines.push(mWaterLine());
+          lines.push(mSandLine());
+          lines.push(mBaseline
+            ? 'All-on baseline: ' + fmt(mBaseline.fps, 1) + ' FPS, mean ' +
+              fmt(mBaseline.meanMs, 2) + 'ms'
+            : 'All-on baseline: not captured');
+          lines.push(isFinite(mean)
+            ? 'Current: ' + fmt(1000 / mean, 1) + ' FPS, mean ' + fmt(mean, 2) + 'ms'
+            : 'Current: settling');
+          M_TOGGLES.forEach(function (t) {
+            var meas = mMeasured[t[0]];
+            lines.push((mState[t[0]] ? 'ON  ' : 'OFF ') + t[1] +
+              (meas
+                ? ' — last toggle (' + (meas.on ? 'on' : 'off') + ') measured ' +
+                  fmt(meas.meanMs, 2) + 'ms' +
+                  (isFinite(meas.deltaMs)
+                    ? ', delta ' + (meas.deltaMs >= 0 ? '+' : '') +
+                      fmt(meas.deltaMs, 2) + 'ms vs baseline'
+                    : '')
+                : ''));
+          });
+          return lines.join('\n');
+        }
+        function mSetOpen(next) {
+          mOpen = !!next;
+          mPanel.style.display = mOpen ? 'block' : 'none';
+          if (mOpen) {
+            installShadowGate();
+            mLastTs = null;
+            mDeltas.length = 0;
+            mSettleUntil = performance.now() + 500;
+            if (mAllOn()) {
+              mPendingMeasure = '__baseline__';
+              mMeasureFrames = [];
+            }
+            requestAnimationFrame(mFrame);
+            if (mReadoutTimer) clearInterval(mReadoutTimer);
+            mReadoutTimer = setInterval(mUpdateReadout, 250);
+            mUpdateReadout();
+          } else {
+            // Exiting manual mode restores the exact all-on scene.
+            mSetAll(true);
+            if (mReadoutTimer) clearInterval(mReadoutTimer);
+            mReadoutTimer = null;
+          }
+        }
+        manualBtn.addEventListener('click', function () { mSetOpen(!mOpen); });
+        mAllOnBtn.addEventListener('click', function () { mSetAll(true); });
+        mResetBtn.addEventListener('click', function () {
+          mMeasured = {};
+          mSetAll(true);
+        });
+        mAllOffBtn.addEventListener('click', function () { mSetAll(false); });
+        mCloseBtn.addEventListener('click', function () { mSetOpen(false); });
+        mCopyBtn.addEventListener('click', function () {
+          var text = mReportText();
+          function done() {
+            mCopyBtn.textContent = 'Copied — paste in chat';
+            setTimeout(function () { mCopyBtn.textContent = 'Copy Report'; }, 3000);
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, function () { fallback(); });
+          } else fallback();
+          function fallback() {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.cssText = 'position:fixed;opacity:0';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            ta.remove();
+            done();
+          }
+        });
+        window.__SKY_MANUAL_TOGGLES__ = {
+          open: function () { mSetOpen(true); },
+          close: function () { mSetOpen(false); },
+          isOpen: function () { return mOpen; },
+          set: function (id, on) { mSetToggle(id, on, true); },
+          state: function () {
+            var copy = {};
+            Object.keys(mState).forEach(function (k) { copy[k] = mState[k]; });
+            return copy;
+          },
+          report: mReportText,
+        };
+        mRefreshRows();
+
         copyBtn.addEventListener('click', function () {
           if (!lastResultsText) return;
           function done() {
@@ -2655,6 +3311,16 @@
           if (event.key === 'b' || event.key === 'B') {
             event.preventDefault();
             startBench(); // starts, or cancels if already running
+            return;
+          }
+          if ((event.key === 'm' || event.key === 'M') && !bench) {
+            event.preventDefault();
+            mSetOpen(!mOpen);
+            return;
+          }
+          if (event.key === 'Escape' && mOpen) {
+            event.preventDefault();
+            mSetOpen(false);
             return;
           }
           if ((event.key === 'y' || event.key === 'Y') && !bench) {
@@ -14776,13 +15442,16 @@
       })();
     </script>
     <script>
-      // Beach scene baseplate (200x160m coastal slab centred at x=-400, z=0).
-      // Isolated from Meadow and City: hidden with zero animation/cost outside
+      // Beach scene baseplate (560x160m coastal slab centred at x=-400, z=0).
+      // Width runs the shoreline far past normal views on BOTH sides so the
+      // water/sand junction never terminates in a straight slab edge; the
+      // ocean disc below runs under the whole slab out to the horizon.
+      // Isolated from Meadow: hidden with zero animation/cost outside
       // Beach, reuses the engine's shared sky/clouds/sun, renderer, and exact
       // WASD + Space/Shift + Arrow + mouse-look camera controls.
       (function () {
         var BEACH_X = -400;
-        var BEACH_W = 200;
+        var BEACH_W = 560;
         var BEACH_D = 160;
         var HALF_W = BEACH_W * 0.5;
         var HALF_D = BEACH_D * 0.5;
@@ -14803,10 +15472,267 @@
         };
         window.__SKY_BEACH__ = state;
 
+        // Capture the engine's GLTFLoader instance (app.js owns it) so Beach
+        // props load through the same __skyLoadModel path as the trees.
+        var capturedLoader = null;
+        if (window.__skyLoadModel && !window.__skyLoadModel.__skyBeachWrap) {
+          var origLoadModel = window.__skyLoadModel;
+          var wrappedLoadModel = function (loader) {
+            capturedLoader = loader;
+            return origLoadModel.apply(this, arguments);
+          };
+          wrappedLoadModel.__skyBeachWrap = true;
+          window.__skyLoadModel = wrappedLoadModel;
+        }
+
         var beachGroup = null;
         var waterMat = null;
         var horizonMat = null;
         var sandMat = null;
+        var waterMeshRef = null;
+        var oceanMeshRef = null;
+        var sandMeshRef = null;
+        var propHolders = []; // {key, holder}
+        // Manual Bench-marker / bench-phase layer toggles. Default
+        // all-on is exactly the normal Q0 scene; toggles remove the
+        // layer's render + update cost (visibility or a coherent
+        // uniform branch), never persist, and reset() restores all-on.
+        var perf = {
+          foam: true, anim: true, detail: true, refl: true, refr: true,
+          shallow: true, disc: true, sand: true, sandDetail: true, post: true,
+          props: {
+            palms: true, umbrella: true, chair: true, ball: true,
+            net: true, castle: true, floaties: true,
+          },
+        };
+        var sharedFoamAmt = { value: 1.0 };
+        var sharedDetailAmt = { value: 1.0 };
+        var sharedSandDetail = { value: 1.0 };
+        // Meadow-ocean planar pass state, shared by the shallow
+        // sheet and the horizon disc (one reflection + one
+        // refraction render target, exactly Meadow's architecture).
+        // has* = 0 selects the analytic sky/bed fallback in-shader
+        // (software GL, pass failure, or the M-panel toggles), so
+        // the surface never samples a stale or empty target.
+        var sharedHasRefl = { value: 0.0 };
+        var sharedHasRefr = { value: 0.0 };
+        var sharedResolution = { value: { x: 1280, y: 720 } };
+        var sharedMirrorMatrix = { value: { elements: new Float32Array([
+          1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) } };
+        var reflRT = null, refrRT = null, reflCam = null;
+        var passFrame = 0, passFails = 0, passDisabled = false;
+        window.__SKY_BEACH_WATER__ = {
+          line: 'Meadow ocean model, passes starting',
+        };
+        function applyPerf() {
+          sharedFoamAmt.value = perf.foam ? 1.0 : 0.0;
+          sharedDetailAmt.value = perf.detail ? 1.0 : 0.0;
+          sharedSandDetail.value = perf.sandDetail ? 1.0 : 0.0;
+          sharedHasRefl.value = (perf.refl && reflRT && !passDisabled) ? 1.0 : 0.0;
+          sharedHasRefr.value = (perf.refr && refrRT && !passDisabled) ? 1.0 : 0.0;
+          if (typeof beachPost !== 'undefined' && beachPost) beachPost.enabled = perf.post;
+          if (waterMeshRef) waterMeshRef.visible = perf.shallow;
+          if (oceanMeshRef) oceanMeshRef.visible = perf.disc;
+          if (sandMeshRef) sandMeshRef.visible = perf.sand;
+          propHolders.forEach(function (rec) {
+            rec.holder.visible = perf.props[rec.key] !== false;
+          });
+        }
+        window.__SKY_BEACH_PERF__ = {
+          state: perf,
+          set: function (key, on) {
+            if (key in perf) perf[key] = !!on;
+            applyPerf();
+          },
+          setProp: function (key, on) {
+            perf.props[key] = !!on;
+            applyPerf();
+          },
+          applyOverrides: function (over) {
+            if (!over) return;
+            Object.keys(over).forEach(function (k) {
+              if (k === 'props' && over.props) {
+                Object.keys(over.props).forEach(function (pk) {
+                  perf.props[pk] = !!over.props[pk];
+                });
+              } else if (k === 'propsAll') {
+                Object.keys(perf.props).forEach(function (pk) {
+                  perf.props[pk] = !!over.propsAll;
+                });
+              } else if (k in perf) {
+                perf[k] = !!over[k];
+              }
+            });
+            applyPerf();
+          },
+          reset: function () {
+            perf.foam = perf.anim = perf.detail = true;
+            perf.refl = perf.refr = true;
+            perf.shallow = perf.disc = perf.sand = perf.sandDetail = perf.post = true;
+            Object.keys(perf.props).forEach(function (k) { perf.props[k] = true; });
+            applyPerf();
+          },
+        };
+
+        // ---- Meadow planar water passes, ported to Beach ----
+        // Meadow renders a mirrored-camera reflection target and a
+        // same-camera refraction target (scene without water/sky),
+        // alternating one pass every 4 frames at 0.58x / 0.42x of
+        // the drawing buffer (capped 1216x684 / 896x504). Beach
+        // runs the identical cadence and sizing; the reflection
+        // camera keeps the main far plane so the shared sky/cloud
+        // composite sphere (r600) renders into the target and the
+        // clouds reflect exactly, where Meadow's far=260 clips
+        // the sphere and falls back to its simple-sky cloud sample.
+        // Hooked after __SKY_DIAG_APPLY__ (env update done, sky
+        // visibility final) and before the main render, matching
+        // where Meadow's passes sit in its frame. Every visibility
+        // / uniform / target change is restored in finally; three
+        // failures disable the passes and the shader falls back to
+        // analytic sky reflection + bed colour, never a black sea.
+        function runBeachWaterPasses() {
+          var renderer = window.__SKY_RENDERER__;
+          var scene = window.__SKY_SCENE__;
+          var cam = window.__SKY_CAMERA__;
+          var env = window.__SKY_ENV__;
+          if (!renderer || !scene || !cam || !env || !env.__diag) return;
+          var buf = { x: 0, y: 0, set: function (x, y) { this.x = x; this.y = y; return this; } };
+          try { renderer.getDrawingBufferSize(buf); } catch (e) { return; }
+          if (buf.x > 0 && buf.y > 0) {
+            sharedResolution.value.x = buf.x;
+            sharedResolution.value.y = buf.y;
+          }
+          if (!state.built || passDisabled || !reflRT || !refrRT || !reflCam) return;
+          if ((window.__SKY_ACTIVE_SCENE__ || 'meadow') !== 'beach') return;
+          if (!perf.shallow && !perf.disc) return;
+          if (env.__diag.software) {
+            // Meadow skips its passes on software GL too.
+            window.__SKY_BEACH_WATER__.line =
+              'Meadow ocean model, analytic sky/bed (software GL, passes skipped like Meadow)';
+            return;
+          }
+          passFrame++;
+          var flags = window.__SKY_DIAG_FLAGS__ || {};
+          var wantRefr = perf.refr && !flags.waterRefr &&
+            (passFrame <= 2 || passFrame % 4 === 0);
+          var wantRefl = perf.refl && !flags.waterRefl &&
+            cam.position.y > WATER_Y + 0.05 &&
+            (passFrame <= 2 || passFrame % 4 === 1);
+          if (!wantRefr && !wantRefl) return;
+          var diag = env.__diag;
+          var sky = diag.sky, skyComp = diag.skyComposite;
+          var prevRT = renderer.getRenderTarget ? renderer.getRenderTarget() : null;
+          var prevClear = renderer.autoClear;
+          var prevShadow = renderer.shadowMap ? renderer.shadowMap.needsUpdate : false;
+          var saved = {
+            water: waterMeshRef ? waterMeshRef.visible : null,
+            ocean: oceanMeshRef ? oceanMeshRef.visible : null,
+            sky: sky ? sky.visible : null,
+            skyComp: skyComp ? skyComp.visible : null,
+            skyPos: sky ? { x: sky.position.x, y: sky.position.y, z: sky.position.z } : null,
+            skyCompPos: skyComp ? { x: skyComp.position.x, y: skyComp.position.y, z: skyComp.position.z } : null,
+            camDir: null,
+          };
+          var skyU = sky && sky.material && sky.material.uniforms;
+          if (skyU && skyU.uCamDir && skyU.uCamDir.value) {
+            saved.camDir = { x: skyU.uCamDir.value.x, y: skyU.uCamDir.value.y, z: skyU.uCamDir.value.z };
+          }
+          try {
+            renderer.autoClear = true;
+            if (waterMeshRef) waterMeshRef.visible = false;
+            if (oceanMeshRef) oceanMeshRef.visible = false;
+            if (wantRefr) {
+              var qw = Math.max(256, Math.min(896, Math.floor(buf.x * 0.42)));
+              var qh = Math.max(144, Math.min(504, Math.floor(buf.y * 0.42)));
+              if (refrRT.width !== qw || refrRT.height !== qh) refrRT.setSize(qw, qh);
+              if (sky) sky.visible = false;
+              if (skyComp) skyComp.visible = false;
+              renderer.setRenderTarget(refrRT);
+              renderer.render(scene, cam);
+            }
+            if (wantRefl) {
+              var rw = Math.max(320, Math.min(1216, Math.floor(buf.x * 0.58)));
+              var rh = Math.max(180, Math.min(684, Math.floor(buf.y * 0.58)));
+              if (reflRT.width !== rw || reflRT.height !== rh) reflRT.setSize(rw, rh);
+              // Mirrored camera about y = WATER_Y (Meadow's exact
+              // construction, water level substituted).
+              cam.updateMatrixWorld();
+              var dir = cam.getWorldDirection(reflCam.position.clone());
+              var up = reflCam.up.set(0, 1, 0).applyQuaternion(cam.quaternion).clone();
+              reflCam.fov = cam.fov;
+              reflCam.aspect = cam.aspect;
+              reflCam.near = cam.near;
+              reflCam.far = cam.far;
+              reflCam.updateProjectionMatrix();
+              reflCam.position.set(cam.position.x,
+                2 * WATER_Y - cam.position.y, cam.position.z);
+              reflCam.up.set(-up.x, up.y, -up.z);
+              reflCam.lookAt(reflCam.position.x + dir.x,
+                reflCam.position.y - dir.y, reflCam.position.z + dir.z);
+              reflCam.updateMatrixWorld();
+              if (sharedMirrorMatrix.value && sharedMirrorMatrix.value.multiplyMatrices) {
+                sharedMirrorMatrix.value.multiplyMatrices(
+                  reflCam.projectionMatrix, reflCam.matrixWorldInverse);
+              }
+              if (sky) sky.position.copy(reflCam.position);
+              if (skyComp) skyComp.position.copy(reflCam.position);
+              if (skyU && skyU.uCamDir && skyU.uCamDir.value &&
+                  reflCam.getWorldDirection) {
+                reflCam.getWorldDirection(skyU.uCamDir.value);
+              }
+              // Direct sky (cache prefilling / DIRECT A/B) renders
+              // its cheap simple-sky cloud sample into the target,
+              // as Meadow does; the composite is already cheap and
+              // shows the exact cached clouds.
+              if (skyU && skyU.uSimpleSky) skyU.uSimpleSky.value = 1;
+              renderer.setRenderTarget(reflRT);
+              renderer.render(scene, reflCam);
+              if (skyU && skyU.uSimpleSky) skyU.uSimpleSky.value = 0;
+            }
+            passFails = 0;
+            window.__SKY_BEACH_WATER__.line =
+              'Meadow ocean model, planar refl ' + reflRT.width + 'x' + reflRT.height +
+              ' + refr ' + refrRT.width + 'x' + refrRT.height +
+              ' (alternating every 4 frames, Meadow sizing)';
+          } catch (e) {
+            passFails++;
+            if (passFails >= 3) {
+              passDisabled = true;
+              sharedHasRefl.value = 0.0;
+              sharedHasRefr.value = 0.0;
+              window.__SKY_BEACH_WATER__.line =
+                'Meadow ocean model, analytic fallback (planar passes disabled after failures)';
+              if (window.console && console.warn) {
+                console.warn('[SkyAtmos] Beach water passes disabled:', e);
+              }
+            }
+          } finally {
+            if (waterMeshRef && saved.water !== null) waterMeshRef.visible = saved.water;
+            if (oceanMeshRef && saved.ocean !== null) oceanMeshRef.visible = saved.ocean;
+            if (sky && saved.sky !== null) sky.visible = saved.sky;
+            if (skyComp && saved.skyComp !== null) skyComp.visible = saved.skyComp;
+            if (sky && saved.skyPos) sky.position.set(saved.skyPos.x, saved.skyPos.y, saved.skyPos.z);
+            if (skyComp && saved.skyCompPos) skyComp.position.set(saved.skyCompPos.x, saved.skyCompPos.y, saved.skyCompPos.z);
+            if (skyU && skyU.uSimpleSky) skyU.uSimpleSky.value = 0;
+            if (skyU && skyU.uCamDir && skyU.uCamDir.value && saved.camDir) {
+              skyU.uCamDir.value.set(saved.camDir.x, saved.camDir.y, saved.camDir.z);
+            }
+            renderer.setRenderTarget(prevRT);
+            renderer.autoClear = prevClear;
+            if (renderer.shadowMap && prevShadow) renderer.shadowMap.needsUpdate = true;
+          }
+        }
+        function hookWaterPasses() {
+          if (window.__SKY_DIAG_APPLY__ && !window.__SKY_DIAG_APPLY__.__skyBeachWater) {
+            var orig = window.__SKY_DIAG_APPLY__;
+            var wrapped = function () {
+              orig();
+              try { runBeachWaterPasses(); } catch (e) { /* never crash the frame */ }
+            };
+            wrapped.__skyBeachWater = true;
+            window.__SKY_DIAG_APPLY__ = wrapped;
+          }
+        }
         var beachBounce = null;
         var savedEnv = null;
         var gradeApplied = false;
@@ -14898,7 +15824,7 @@
           tex.wrapS = 1000; // RepeatWrapping
           tex.wrapT = 1000;
           tex.repeat.set(repeatX, repeatY);
-          tex.anisotropy = Math.min(8, maxAniso || 8);
+          tex.anisotropy = maxAniso || 8; // full anisotropy (PBR restore)
           tex.needsUpdate = true;
           return tex;
         }
@@ -15068,10 +15994,12 @@
               var u = x / w;
               var hv = sampleHeightBilinear(hArr, hSize, u, v);
               var patch = (nWarm(u, v) - 0.5) * 0.16 + (nTint(u, v) - 0.5) * 0.08;
-              // Base coastal quartz sand tones (crest -> lighter ivory-gold, trough -> deeper warm sand)
-              var r = 216 + (hv - 0.5) * 34 + patch * 46;
-              var g = 197 + (hv - 0.5) * 31 + patch * 38;
-              var b = 160 + (hv - 0.5) * 26 + patch * 24;
+              // Base tones matched to the Coast Sand 02 diffuse
+              // mean (sRGB ~129,114,91) so the fallback grades to
+              // the same sand as the real 4K map once it streams in
+              var r = 148 + (hv - 0.5) * 34 + patch * 46;
+              var g = 128 + (hv - 0.5) * 31 + patch * 38;
+              var b = 98 + (hv - 0.5) * 26 + patch * 24;
 
               // High-frequency quartz/feldspar/biotite grain sparkle & micro-diversity
               var gp = rand();
@@ -15117,47 +16045,6 @@
             ctx.restore();
           }
           ctx.globalAlpha = 1;
-        }
-
-        // Linear roughness map: ripple crests slightly burnished (~0.76), troughs rougher (~0.97)
-        function drawSandRoughness(ctx, w, h, hArr, hSize) {
-          var rand = rng(8311);
-          var img = ctx.createImageData(w, h);
-          var data = img.data;
-          for (var y = 0; y < h; y++) {
-            for (var x = 0; x < w; x++) {
-              var hv = hArr[y * hSize + x];
-              // Glinty silica grains slightly lower roughness locally
-              var glint = rand() > 0.985 ? -0.34 : 0.0;
-              var rough = clamp(0.95 - (hv - 0.35) * 0.22 + (rand() - 0.5) * 0.08 + glint, 0.48, 0.99);
-              var val = Math.round(rough * 255);
-              var idx = (y * w + x) * 4;
-              data[idx] = val;
-              data[idx + 1] = val;
-              data[idx + 2] = val;
-              data[idx + 3] = 255;
-            }
-          }
-          ctx.putImageData(img, 0, 0);
-        }
-
-        // Linear micro-AO map: subtle crevice occlusion in wind-ripple troughs
-        function drawSandAO(ctx, w, h, hArr, hSize) {
-          var img = ctx.createImageData(w, h);
-          var data = img.data;
-          for (var y = 0; y < h; y++) {
-            for (var x = 0; x < w; x++) {
-              var hv = hArr[y * hSize + x];
-              var ao = clamp(0.68 + smoothstep(0.18, 0.85, hv) * 0.32, 0.65, 1.0);
-              var val = Math.round(ao * 255);
-              var idx = (y * w + x) * 4;
-              data[idx] = val;
-              data[idx + 1] = val;
-              data[idx + 2] = val;
-              data[idx + 3] = 255;
-            }
-          }
-          ctx.putImageData(img, 0, 0);
         }
 
         // Isotropic multi-directional periodic capillary & chop tangent-space normal map.
@@ -15299,6 +16186,60 @@
           return geo;
         }
 
+        // One continuous ocean disc (r=880m, centred on the shoreline) that
+        // runs UNDER the sand slab and out to the horizon in every direction:
+        // no finite sheet edges, no wing seams, no sky-colored gap at the
+        // sides. Ring spacing grows with radius (detail where it is seen,
+        // a handful of triangles at the fogged rim) for the Bench @ Q0 gate.
+        function buildOceanDiscGeo(BufferGeometry, BufferAttribute) {
+          var RINGS = 80, SECTORS = 160, RADIUS = 880;
+          var CX = 0, CZ = 18;
+          var pos = new Float32Array((RINGS + 1) * SECTORS * 3);
+          var idx = [];
+          for (var i = 0; i <= RINGS; i++) {
+            var r = RADIUS * Math.pow(i / RINGS, 2.1);
+            for (var j = 0; j < SECTORS; j++) {
+              var a = (j / SECTORS) * Math.PI * 2;
+              var o = (i * SECTORS + j) * 3;
+              pos[o] = CX + Math.cos(a) * r;
+              pos[o + 1] = 0;
+              pos[o + 2] = CZ + Math.sin(a) * r;
+            }
+          }
+          // Cull triangles that can never be seen: fully inside the
+          // sand slab where the dry sand surface is well above the
+          // disc (the slab + plinth occlude them from every outside
+          // viewpoint). Identical image, less raster/depth work.
+          function discVertHidden(vi) {
+            var x = pos[vi * 3], z = pos[vi * 3 + 2];
+            return Math.abs(x) < 268 && z > -72 && z < 72 &&
+              beachHeightLocal(x, z) > 0.6;
+          }
+          var discTrisBefore = 0, discTrisAfter = 0;
+          for (var ri = 0; ri < RINGS; ri++) {
+            for (var sj = 0; sj < SECTORS; sj++) {
+              var sNext = (sj + 1) % SECTORS;
+              var a0 = ri * SECTORS + sj, b0 = ri * SECTORS + sNext;
+              var c0 = (ri + 1) * SECTORS + sj, d0 = (ri + 1) * SECTORS + sNext;
+              discTrisBefore += 2;
+              if (!(discVertHidden(a0) && discVertHidden(b0) && discVertHidden(c0))) {
+                idx.push(a0, b0, c0);
+                discTrisAfter++;
+              }
+              if (!(discVertHidden(b0) && discVertHidden(d0) && discVertHidden(c0))) {
+                idx.push(b0, d0, c0);
+                discTrisAfter++;
+              }
+            }
+          }
+          state.discTris = { before: discTrisBefore, after: discTrisAfter };
+          var geo = new BufferGeometry();
+          geo.setAttribute('position', new BufferAttribute(pos, 3));
+          geo.setIndex(idx);
+          geo.computeVertexNormals();
+          return geo;
+        }
+
         function captureCtors(env, scene) {
           var diag = env.__diag;
           if (!diag || !diag.terrain || !diag.grassGroup || !diag.sky || !diag.sun) return null;
@@ -15386,26 +16327,173 @@
           scene.add(beachGroup);
           state.group = beachGroup;
 
-          // ---- Procedural PBR textures (coherent heightfield drives normal, roughness, AO, albedo) ----
+          // ---- Sand PBR: Poly Haven Coast Sand 02 4K (Rob Tuytel,
+          // CC0), restored at original quality per Anthony after the
+          // sky proved to be the FPS culprit (the Coast Sand 01 2K
+          // compromise is removed). Diffuse, Normal_GL, Roughness
+          // and AO are Poly Haven's original 4K JPGs byte-for-byte
+          // (md5-verified against the Poly Haven API), sampled as
+          // four separate maps at full anisotropy -- no packing, no
+          // downscale. Tile is 5 m (repeats slab/5 = 112x32): at
+          // the old 15 m tile the shell/pebble grain stretched to
+          // 30-50 cm and mip-averaged to flat colour, so the 4K
+          // set never read as present. 5 m puts shell fragments
+          // at a natural 2-12 cm with ~1.2 mm texels; the rotated
+          // 62 m breakup + macro noise + near detail scale in the
+          // shader hide the repeat. Procedural maps below are
+          // only the instant fallback while the real maps stream
+          // in (same texture objects, image swapped), toned to
+          // the diffuse mean so the pre-load look matches.
+          // Displacement is intentionally unused: geometry
+          // displacement would fight the sculpted shoreline slope
+          // for no visible gain.
+          var SAND_TILE_M = 5;
+          var sandRepX = BEACH_W / SAND_TILE_M, sandRepZ = BEACH_D / SAND_TILE_M;
           var sandHSize = 512;
           var sandHeightField = generateSandHeight(sandHSize);
-          var sandTex = makeCanvasTex(C.CanvasTexture, 1024, 1024, C.colorSpace, 26, 20, maxAniso, function (ctx, w, h) {
+          var sandTex = makeCanvasTex(C.CanvasTexture, 1024, 1024, C.colorSpace, sandRepX, sandRepZ, maxAniso, function (ctx, w, h) {
             drawSandAlbedo(ctx, w, h, sandHeightField, sandHSize);
           });
-          var sandNormal = makeCanvasTex(C.CanvasTexture, sandHSize, sandHSize, null, 26, 20, maxAniso, function (ctx, w, h) {
-            drawHeightToNormal(ctx, w, h, sandHeightField, sandHSize, 0.44);
+          var sandNormal = makeCanvasTex(C.CanvasTexture, sandHSize, sandHSize, null, sandRepX, sandRepZ, maxAniso, function (ctx, w, h) {
+            drawHeightToNormal(ctx, w, h, sandHeightField, sandHSize, 0.7);
           });
-          var sandRough = makeCanvasTex(C.CanvasTexture, sandHSize, sandHSize, null, 26, 20, maxAniso, function (ctx, w, h) {
-            drawSandRoughness(ctx, w, h, sandHeightField, sandHSize);
+          var sandRough = makeCanvasTex(C.CanvasTexture, 4, 4, null, sandRepX, sandRepZ, maxAniso, function (ctx, w, h) {
+            ctx.fillStyle = '#e8e8e8'; ctx.fillRect(0, 0, w, h);
           });
-          var sandAO = makeCanvasTex(C.CanvasTexture, sandHSize, sandHSize, null, 26, 20, maxAniso, function (ctx, w, h) {
-            drawSandAO(ctx, w, h, sandHeightField, sandHSize);
+          var sandAO = makeCanvasTex(C.CanvasTexture, 4, 4, null, sandRepX, sandRepZ, maxAniso, function (ctx, w, h) {
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
           });
-          if (sandAO.channel !== undefined) sandAO.channel = 0;
-
-          var waterNormalTex = makeCanvasTex(C.CanvasTexture, 512, 512, null, 1, 1, maxAniso, function (ctx, w) {
+          // ---- Water surface: the Meadow ocean model, ported ----
+          // Anthony asked for the Meadow ocean in Beach, so the
+          // surface is Meadow's river-water shading (its most
+          // energetic water body): procedural wave-normal texture
+          // sampled in three flow-aligned layers, planar
+          // reflection + screen-space refraction render targets,
+          // Schlick fresnel (F0 0.02), Beer-Lambert depth
+          // absorption with mineral scatter, and the dual-lobe
+          // sun glint. His original blue/gold ocean PBR set is
+          // therefore no longer sampled and its two packed WebP
+          // files are removed from the build (no dead weight);
+          // Beach keeps its Gerstner swell, swash/foam/breaker
+          // system, shoreline-to-horizon disc and horizon haze
+          // on top of the Meadow surface. The wave texture is
+          // Meadow's own (shared, zero extra download/VRAM); the
+          // procedural canvas normal below is only a fallback if
+          // the Meadow water group is ever unavailable.
+          var waveFallbackTex = makeCanvasTex(C.CanvasTexture, 512, 512, null, 1, 1, maxAniso, function (ctx, w) {
             drawWaterNormal(ctx, w);
           });
+          var meadowWaveTex = null;
+          var meadowReflTex = null;
+          try {
+            var mw = env.__diag.water && env.__diag.water.waterGroup &&
+              env.__diag.water.waterGroup.children[0];
+            var mwu = mw && mw.material && mw.material.uniforms;
+            if (mwu && mwu.uWaveTex) meadowWaveTex = mwu.uWaveTex.value;
+            if (mwu && mwu.uReflMap) meadowReflTex = mwu.uReflMap.value;
+            if (mwu && mwu.uMirrorMatrix && mwu.uMirrorMatrix.value &&
+                mwu.uMirrorMatrix.value.constructor) {
+              sharedMirrorMatrix.value = new mwu.uMirrorMatrix.value.constructor();
+            }
+          } catch (e) { /* fallback wave tex stays */ }
+          function resolveAssetUrl(path) {
+            try {
+              var el = document.querySelector('link[data-sky-asset="' + path + '"]');
+              if (el && /^https?:\/\//i.test(el.href || '')) return el.href;
+              var entries = performance.getEntriesByType('resource');
+              for (var i = 0; i < entries.length; i++) {
+                var idx = entries[i].name.indexOf('/assets/app.js');
+                if (idx > 0) return entries[i].name.slice(0, idx + 1) + path;
+              }
+              var scripts = document.querySelectorAll('script[src]');
+              for (var j = 0; j < scripts.length; j++) {
+                var si = (scripts[j].src || '').indexOf('/assets/app.js');
+                if (si > 0) return scripts[j].src.slice(0, si + 1) + path;
+              }
+            } catch (e) {}
+            return path;
+          }
+          // Sand map load state for the M panel / Copy Report, so
+          // the 4K set being bound is provable on the real GPU
+          // (state: loading -> 4096x4096, or failed = fallback).
+          window.__SKY_SAND_MAPS__ = {
+            diff: 'loading', normal: 'loading',
+            rough: 'loading', ao: 'loading',
+          };
+          function loadTexInto(tex, url, sandKey) {
+            var resolved = resolveAssetUrl(url);
+            function note(img) {
+              if (!sandKey) return;
+              var w = img && (img.naturalWidth || img.width);
+              var h = img && (img.naturalHeight || img.height);
+              window.__SKY_SAND_MAPS__[sandKey] =
+                (w && h) ? w + 'x' + h : 'loaded';
+            }
+            function noteFail() {
+              if (sandKey) window.__SKY_SAND_MAPS__[sandKey] = 'FAILED (fallback)';
+            }
+            function viaImage() {
+              var img = new Image();
+              img.onload = function () {
+                try {
+                  // Direct image upload (no canvas round-trip): canvas
+                  // premultiplies alpha, which would corrupt the
+                  // packed roughness/height alpha channels.
+                  tex.image = img;
+                  tex.needsUpdate = true;
+                  note(img);
+                } catch (e) { noteFail(); /* fallback map stays */ }
+              };
+              img.onerror = noteFail;
+              img.src = resolved;
+            }
+            // Decode off the main thread where possible: identical
+            // pixels, no canvas-draw jank. premultiplyAlpha:'none'
+            // keeps packed alpha channels (roughness/height) exact.
+            if (window.__skyFetchChunkedBlob &&
+                window.__SKY_CHUNKED_ASSETS__ &&
+                window.__SKY_CHUNKED_ASSETS__[url]) {
+              // Chunked sand map: reassemble the base64 chunks into
+              // the exact original JPEG bytes, then decode as below.
+              window.__skyFetchChunkedBlob(url)
+                .then(function (blob) {
+                  if (typeof createImageBitmap === 'function') {
+                    try {
+                      return createImageBitmap(blob, { premultiplyAlpha: 'none' });
+                    } catch (e) {
+                      return createImageBitmap(blob);
+                    }
+                  }
+                  return new Promise(function (resolve, reject) {
+                    var img = new Image();
+                    var objUrl = URL.createObjectURL(blob);
+                    img.onload = function () { URL.revokeObjectURL(objUrl); resolve(img); };
+                    img.onerror = function (e) { URL.revokeObjectURL(objUrl); reject(e); };
+                    img.src = objUrl;
+                  });
+                })
+                .then(function (bmp) { tex.image = bmp; tex.needsUpdate = true; note(bmp); })
+                .catch(noteFail);
+            } else if (typeof fetch === 'function' && typeof createImageBitmap === 'function') {
+              fetch(resolved)
+                .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+                .then(function (blob) {
+                  try {
+                    return createImageBitmap(blob, { premultiplyAlpha: 'none' });
+                  } catch (e) {
+                    return createImageBitmap(blob);
+                  }
+                })
+                .then(function (bmp) { tex.image = bmp; tex.needsUpdate = true; note(bmp); })
+                .catch(viaImage);
+            } else {
+              viaImage();
+            }
+          }
+          loadTexInto(sandTex, 'assets/beach/sand_diff_4k.jpg', 'diff');
+          loadTexInto(sandNormal, 'assets/beach/sand_normal_gl_4k.jpg', 'normal');
+          loadTexInto(sandRough, 'assets/beach/sand_rough_4k.jpg', 'rough');
+          loadTexInto(sandAO, 'assets/beach/sand_ao_4k.jpg', 'ao');
           var foamTex = makeCanvasTex(C.CanvasTexture, 512, 512, null, 1, 1, maxAniso, function (ctx, w) {
             drawFoamTex(ctx, w);
           });
@@ -15415,31 +16503,31 @@
           var sunDir = env.__diag.sun.position.clone().normalize();
           var sharedTime = { value: 0 };
           var sharedSunDir = { value: sunDir };
-          var sharedSkyTex = { value: waterNormalTex }; // safe non-null dummy until skyComposite binds
+          var sharedSkyTex = { value: waveFallbackTex }; // safe non-null dummy until skyComposite binds
+          var sharedWaveTex = { value: meadowWaveTex || waveFallbackTex };
+          var sharedReflTex = { value: waveFallbackTex }; // dummy until RT binds below
+          var sharedRefrTex = { value: waveFallbackTex };
           var sharedHasSkyTex = { value: 0.0 };
           var sharedDrift = { value: new C.Vector3(0, 0, 0) };
           var sharedCamDelta = { value: new C.Vector3(0, 0, 0) };
           var sharedElevRange = { value: { x: -0.05, y: 1.57 } };
-          var sharedFogColor = { value: new C.Color(0x9ab8d4) };
+          var sharedFogColor = { value: new C.Color(0x9ab8d4) }; // Anthony fog update (9b3711e), preserved
           var sharedFogDensity = { value: 0.0072 };
 
           // ---- Sculpted coastal sand terrain ----
-          var segX = 160, segZ = 128;
+          var segX = 448, segZ = 128;
           var sandGeo = new C.Plane(BEACH_W, BEACH_D, segX, segZ);
           sandGeo.rotateX(-Math.PI / 2);
-          if (sandAO.channel === undefined && sandGeo.attributes.uv) {
-            sandGeo.setAttribute('uv1', sandGeo.attributes.uv);
-          }
           var posAttr = sandGeo.attributes.position;
           var vCount = posAttr.count;
           var colArr = new Float32Array(vCount * 3);
           var colTmp = new C.Color();
-          var colDryHigh = new C.Color(0xf6ecd8);
-          var colDryMid = new C.Color(0xede0c2);
-          var colDamp = new C.Color(0xc2a77f);
-          var colWet = new C.Color(0x9a7d56);
-          var colBed = new C.Color(0xc8d6c7);
-          var colDeepBed = new C.Color(0x6e8d8f);
+          var colDryHigh = new C.Color(0xffffff);
+          var colDryMid = new C.Color(0xffffff);
+          var colDamp = new C.Color(0xe9ddc6);
+          var colWet = new C.Color(0xcdb48e);
+          var colBed = new C.Color(0xd2dcc9);
+          var colDeepBed = new C.Color(0x8fa8a4);
 
           for (var i = 0; i < vCount; i++) {
             var lx = posAttr.getX(i);
@@ -15477,15 +16565,20 @@
             normalMap: sandNormal,
             roughnessMap: sandRough,
             aoMap: sandAO,
-            aoMapIntensity: 0.36,
             vertexColors: true,
-            roughness: 1.0, // roughnessMap supplies 0.48..0.99
+            roughness: 1.0, // roughness map supplies the variation
             metalness: 0.0,
           });
           if (sandMat.normalScale && sandMat.normalScale.set) {
-            sandMat.normalScale.set(0.46, 0.46);
+            // 0.85: the old 0.45 over-softened the 4K ripple /
+            // shell relief into flatness (wet film still flattens
+            // it at the swash in the shader below).
+            sandMat.normalScale.set(0.85, 0.85);
           }
-          sandMat.envMapIntensity = 0.52;
+          // AO map is subtle (mean 0.95); 1.3 lets crevice AO read
+          // in the indirect term without touching direct sun.
+          sandMat.aoMapIntensity = 1.3;
+          sandMat.envMapIntensity = 0.15;
 
           // Physical wet-sand porous darkening, animated swash water film,
           // dry quartz sparkle glints, dual-octave anti-tiling, and underwater caustics.
@@ -15493,6 +16586,8 @@
             shader.uniforms.uBeachTime = sharedTime;
             shader.uniforms.uBeachSunDir = sharedSunDir;
             shader.uniforms.uBeachFogColor = sharedFogColor;
+            shader.uniforms.uBeachSandTex = { value: sandTex };
+            shader.uniforms.uBeachSandDetail = sharedSandDetail;
 
             shader.vertexShader =
               'varying vec3 vBeachWPos;\n' +
@@ -15508,6 +16603,8 @@
               'uniform float uBeachTime;\n' +
               'uniform vec3 uBeachSunDir;\n' +
               'uniform vec3 uBeachFogColor;\n' +
+              'uniform sampler2D uBeachSandTex;\n' +
+              'uniform float uBeachSandDetail;\n' +
               'varying vec3 vBeachWPos;\n' +
               'varying vec3 vBeachNormalW;\n' +
               'float _bHash(vec2 p) {\n' +
@@ -15524,8 +16621,8 @@
               '  vec2 p2 = p * 1.18 + vec2(-t * 0.19, t * 0.27);\n' +
               '  float a = abs(sin(p1.x + sin(p1.y * 1.3 + t * 0.5) * 0.85) + cos(p1.y + sin(p1.x * 1.1 - t * 0.4) * 0.75));\n' +
               '  float b = abs(sin(p2.x - cos(p2.y * 1.2 - t * 0.45) * 0.80) + cos(p2.y + cos(p2.x * 1.4 + t * 0.35) * 0.75));\n' +
-              '  float ca = pow(clamp(1.0 - a * 0.55, 0.0, 1.0), 4.0);\n' +
-              '  float cb = pow(clamp(1.0 - b * 0.55, 0.0, 1.0), 4.0);\n' +
+              '  float ca0 = clamp(1.0 - a * 0.55, 0.0, 1.0); ca0 *= ca0; float ca = ca0 * ca0;\n' +
+              '  float cb0 = clamp(1.0 - b * 0.55, 0.0, 1.0); cb0 *= cb0; float cb = cb0 * cb0;\n' +
               '  return clamp((ca + cb) * 0.65 + ca * cb * 0.8, 0.0, 1.0);\n' +
               '}\n' +
               shader.fragmentShader
@@ -15534,42 +16631,73 @@
                   '#include <color_fragment>\n' +
                   'float _bSwash = sin(vBeachWPos.x * 0.08 - uBeachTime * 1.15) * 0.048 + sin(vBeachWPos.x * 0.19 + uBeachTime * 1.55) * 0.022 + sin(uBeachTime * 1.45) * 0.072;\n' +
                   'float _bH = vBeachWPos.y - _bSwash;\n' +
-                  'float _bWet = 1.0 - smoothstep(-0.04, 0.56, _bH);\n' +
-                  'float _bFilm = 1.0 - smoothstep(-0.02, 0.22, _bH);\n' +
+                  'float _bWet = 1.0 - smoothstep(0.0, 0.13, _bH);\n' +
+                  '// Warm sand grade, calibrated against the locked sun:\n' +
+                  '// the old x1.42 lift + 38% desat pushed albedo into\n' +
+                  '// ACES highlight crush (dry sand measured RGB\n' +
+                  '// 238,234,226, std ~2 -- the 4K map was bound but\n' +
+                  '// invisible). Dry gain now lands the diffuse mean\n' +
+                  '// at display ~219,203,172 with p5-p95 tonal spread\n' +
+                  '// ~27 levels, so grain/ripples read. Gain blends\n' +
+                  '// up through the wet band to a brighter underwater\n' +
+                  '// bed so shallows keep their separation; wet\n' +
+                  '// darkening below still makes the swash band the\n' +
+                  '// darkest sand. Narrow wet band unchanged.\n' +
+                  'float _bLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));\n' +
+                  'vec3 _bPale = mix(diffuseColor.rgb, vec3(_bLum) * vec3(1.05, 1.0, 0.90), 0.10);\n' +
+                  'vec3 _bGain = mix(vec3(1.32, 1.28, 1.20), vec3(0.71, 0.64, 0.58), smoothstep(-0.30, 0.35, _bH));\n' +
+                  'diffuseColor.rgb = _bPale * _bGain;\n' +
+                  'if (uBeachSandDetail > 0.5) {\n' +
                   '// Multi-octave low-frequency world breakup eliminates repeating tile cues\n' +
                   'float _bMacro = _bNoise(vBeachWPos.xz * 0.045) * 0.6 + _bNoise(vBeachWPos.xz * 0.14 + 3.7) * 0.4;\n' +
-                  'diffuseColor.rgb *= mix(0.90, 1.08, _bMacro);\n' +
+                  'diffuseColor.rgb *= mix(0.86, 1.10, _bMacro);\n' +
+                  '// Rotated ~62 m second diffuse scale breaks the 5 m tile repeat\n' +
+                  'float _bBreak = smoothstep(0.32, 0.78, _bMacro) * 0.42;\n' +
+                  'if (_bBreak > 0.003) {\n' +
+                  '  vec2 _bUv2 = mat2(0.8, -0.6, 0.6, 0.8) * vBeachWPos.xz * 0.016;\n' +
+                  '  vec3 _bAlt = texture2D(uBeachSandTex, _bUv2).rgb / vec3(0.225, 0.173, 0.109); // Coast Sand 02 linear mean\n' +
+                  '  diffuseColor.rgb *= mix(vec3(1.0), clamp(_bAlt, vec3(0.55), vec3(1.6)), _bBreak);\n' +
+                  '}\n' +
+                  '// Near-camera grain: rotated ~1.8 m detail scale of the\n' +
+                  '// same 4K diffuse, mean-normalised so it adds contrast\n' +
+                  '// without shifting tone; distance-faded before it can\n' +
+                  '// shimmer. One extra fetch, near field only.\n' +
+                  'float _bDist0 = length(cameraPosition - vBeachWPos);\n' +
+                  'float _bGrain = (1.0 - smoothstep(10.0, 30.0, _bDist0)) * 0.38 * smoothstep(-0.05, 0.25, _bH);\n' +
+                  'if (_bGrain > 0.003) {\n' +
+                  '  vec2 _bUv3 = mat2(0.28, -0.96, 0.96, 0.28) * vBeachWPos.xz * 0.55;\n' +
+                  '  vec3 _bDet = texture2D(uBeachSandTex, _bUv3).rgb / vec3(0.225, 0.173, 0.109);\n' +
+                  '  diffuseColor.rgb *= mix(vec3(1.0), clamp(_bDet, vec3(0.60), vec3(1.50)), _bGrain);\n' +
+                  '}\n' +
+                  '}\n' +
                   '// Porous wet-sand internal reflection darkening + slight bronze saturation boost\n' +
                   'vec3 _bDarkWet = pow(max(diffuseColor.rgb, vec3(0.001)), vec3(1.18)) * vec3(0.76, 0.72, 0.67);\n' +
-                  'diffuseColor.rgb = mix(diffuseColor.rgb, _bDarkWet, _bWet * 0.56 * smoothstep(-0.35, 0.02, vBeachWPos.y));\n'
+                  'diffuseColor.rgb = mix(diffuseColor.rgb, _bDarkWet, _bWet * 0.35 * smoothstep(-0.35, 0.02, vBeachWPos.y));\n'
                 )
                 .replace(
                   '#include <normal_fragment_maps>',
                   '#include <normal_fragment_maps>\n' +
                   '// Thin water film fills fine dry ripples near the swash line for mirror-smooth wet sand\n' +
-                  'float _bSwashN = sin(vBeachWPos.x * 0.08 - uBeachTime * 1.15) * 0.048 + sin(vBeachWPos.x * 0.19 + uBeachTime * 1.55) * 0.022 + sin(uBeachTime * 1.45) * 0.072;\n' +
-                  'float _bFilmN = 1.0 - smoothstep(-0.02, 0.26, vBeachWPos.y - _bSwashN);\n' +
+                  'float _bFilmN = 1.0 - smoothstep(-0.02, 0.12, _bH);\n' +
                   'normal = normalize(mix(normal, nonPerturbedNormal, _bFilmN * 0.76));\n'
                 )
                 .replace(
                   '#include <roughnessmap_fragment>',
                   '#include <roughnessmap_fragment>\n' +
-                  'float _bSwashR = sin(vBeachWPos.x * 0.08 - uBeachTime * 1.15) * 0.048 + sin(vBeachWPos.x * 0.19 + uBeachTime * 1.55) * 0.022 + sin(uBeachTime * 1.45) * 0.072;\n' +
-                  'float _bHR = vBeachWPos.y - _bSwashR;\n' +
-                  'float _bDampR = 1.0 - smoothstep(0.08, 0.68, _bHR);\n' +
-                  'float _bFilmR = 1.0 - smoothstep(-0.03, 0.20, _bHR);\n' +
-                  'roughnessFactor = mix(roughnessFactor, 0.44, _bDampR * 0.72);\n' +
-                  'roughnessFactor = mix(roughnessFactor, 0.11, _bFilmR * 0.88);\n'
+                  'float _bDampR = 1.0 - smoothstep(0.02, 0.30, _bH);\n' +
+                  'float _bFilmR = 1.0 - smoothstep(-0.02, 0.10, _bH);\n' +
+                  'roughnessFactor = mix(roughnessFactor, 0.82, _bDampR * 0.72);\n' +
+                  'roughnessFactor = mix(roughnessFactor, 0.78, _bFilmR * 0.78);\n'
                 )
                 .replace(
                   '#include <emissivemap_fragment>',
                   '#include <emissivemap_fragment>\n' +
                   '// Animated sunlit underwater caustic network across the shallow sandy seabed\n' +
                   'float _bDepth = -vBeachWPos.y;\n' +
-                  'if (_bDepth > 0.02 && _bDepth < 2.2) {\n' +
+                  'if (uBeachSandDetail > 0.5 && _bDepth > 0.02 && _bDepth < 2.2) {\n' +
                   '  float _bDistC = length(cameraPosition - vBeachWPos);\n' +
-                  '  if (_bDistC < 64.0) {\n' +
-                  '    float _bCFade = (1.0 - smoothstep(18.0, 64.0, _bDistC)) * smoothstep(0.02, 0.24, _bDepth) * (1.0 - smoothstep(1.15, 2.2, _bDepth));\n' +
+                  '  {\n' +
+                  '    float _bCFade = (1.0 - smoothstep(40.0, 160.0, _bDistC)) * smoothstep(0.02, 0.24, _bDepth) * (1.0 - smoothstep(1.15, 2.2, _bDepth));\n' +
                   '    float _bNdotS = max(dot(vBeachNormalW, normalize(uBeachSunDir)), 0.0);\n' +
                   '    float _cG = _bCaustic(vBeachWPos.xz, uBeachTime);\n' +
                   '    float _cB = _bCaustic(vBeachWPos.xz - vec2(0.045, 0.02), uBeachTime);\n' +
@@ -15580,30 +16708,33 @@
                 .replace(
                   '#include <opaque_fragment>',
                   '{\n' +
-                  '  float _bDist = length(cameraPosition - vBeachWPos);\n' +
-                  '  vec3 _bV = normalize(cameraPosition - vBeachWPos);\n' +
+                  '  vec3 _bToCam = cameraPosition - vBeachWPos;\n' +
+                  '  float _bDist = length(_bToCam);\n' +
+                  '  vec3 _bV = _bToCam / _bDist;\n' +
                   '  vec3 _bL = normalize(uBeachSunDir);\n' +
-                  '  vec3 _bH = normalize(_bV + _bL);\n' +
+                  '  vec3 _bHalf = normalize(_bV + _bL);\n' +
                   '  vec3 _bNw = normalize(vBeachNormalW);\n' +
-                  '  float _bSwashS = sin(vBeachWPos.x * 0.08 - uBeachTime * 1.15) * 0.048 + sin(vBeachWPos.x * 0.19 + uBeachTime * 1.55) * 0.022 + sin(uBeachTime * 1.45) * 0.072;\n' +
-                  '  float _bFilmS = (1.0 - smoothstep(-0.02, 0.24, vBeachWPos.y - _bSwashS)) * smoothstep(-0.12, 0.01, vBeachWPos.y);\n' +
+                  '  float _bFilmS = (1.0 - smoothstep(-0.01, 0.11, _bH)) * smoothstep(-0.12, 0.01, vBeachWPos.y);\n' +
                   '  // Subtle wet thin-film Fresnel sky sheen so the sparkling ocean leads the eye\n' +
                   '  if (_bFilmS > 0.005) {\n' +
-                  '    float _bFres = 0.02 + 0.98 * pow(1.0 - max(dot(_bNw, _bV), 0.0), 4.5);\n' +
+                  '    float _bF0 = 1.0 - max(dot(_bNw, _bV), 0.0); float _bF2 = _bF0 * _bF0;\n' +
+                  '    float _bFres = 0.02 + 0.98 * _bF2 * _bF2 * sqrt(_bF0);\n' +
                   '    vec3 _bSkyCol = mix(uBeachFogColor, vec3(0.06, 0.18, 0.42), clamp(reflect(-_bV, _bNw).y * 1.6, 0.0, 1.0));\n' +
-                  '    float _bSpecW = pow(max(dot(_bNw, _bH), 0.0), 220.0);\n' +
-                  '    outgoingLight = mix(outgoingLight, _bSkyCol * 1.02, _bFres * _bFilmS * 0.36);\n' +
-                  '    outgoingLight += vec3(1.0, 0.95, 0.84) * _bSpecW * _bFilmS * 0.38;\n' +
+                  '    float _bS0 = max(dot(_bNw, _bHalf), 0.0); float _bS2 = _bS0 * _bS0; float _bS4 = _bS2 * _bS2; float _bS8 = _bS4 * _bS4; float _bS16 = _bS8 * _bS8; float _bS32 = _bS16 * _bS16;\n' +
+                  '    float _bSpecW = _bS32 * _bS32 * _bS8;\n' +
+                  '    outgoingLight = mix(outgoingLight, _bSkyCol * 1.02, _bFres * _bFilmS * 0.045);\n' +
+                  '    outgoingLight += vec3(1.0, 0.95, 0.84) * _bSpecW * _bFilmS * 0.02;\n' +
                   '  }\n' +
                   '  // Sparse sun-glint micro quartz sparkles on sunlit dry sand (distance-faded to prevent aliasing)\n' +
                   '  float _bDry = smoothstep(0.32, 0.82, vBeachWPos.y);\n' +
-                  '  float _bSpFade = (1.0 - smoothstep(8.0, 34.0, _bDist)) * _bDry;\n' +
+                  '  float _bSpFade = (1.0 - smoothstep(8.0, 34.0, _bDist)) * _bDry * uBeachSandDetail;\n' +
                   '  if (_bSpFade > 0.01) {\n' +
                   '    vec2 _spCell = floor(vBeachWPos.xz * 26.0);\n' +
                   '    float _spR = _bHash(_spCell);\n' +
                   '    if (_spR > 0.925) {\n' +
                   '      vec3 _spN = normalize(_bNw + vec3((_bHash(_spCell + 1.3) - 0.5) * 0.55, 0.0, (_bHash(_spCell + 2.7) - 0.5) * 0.55));\n' +
-                  '      float _spG = pow(max(dot(_spN, _bH), 0.0), 96.0);\n' +
+                  '      float _sp0 = max(dot(_spN, _bHalf), 0.0); float _sp2 = _sp0 * _sp0; float _sp4 = _sp2 * _sp2; float _sp8 = _sp4 * _sp4; float _sp16 = _sp8 * _sp8; float _sp32 = _sp16 * _sp16;\n' +
+                  '      float _spG = _sp32 * _sp32 * _sp32;\n' +
                   '      outgoingLight += vec3(1.0, 0.97, 0.88) * _spG * _bSpFade * 0.85;\n' +
                   '    }\n' +
                   '  }\n' +
@@ -15611,7 +16742,7 @@
                   '#include <opaque_fragment>'
                 );
           };
-          sandMat.customProgramCacheKey = function () { return 'sky-beach-sand-pbr-v3'; };
+          sandMat.customProgramCacheKey = function () { return 'sky-beach-sand-pbr-v6'; };
 
           var sandMesh = new C.Mesh(sandGeo, sandMat);
           sandMesh.name = 'BeachSandTerrain';
@@ -15619,6 +16750,7 @@
           sandMesh.receiveShadow = true;
           sandMesh.userData.nonPickable = true;
           beachGroup.add(sandMesh);
+          sandMeshRef = sandMesh;
 
           // ---- Baseplate plinth side walls & bottom cap ----
           var plinthMat = new C.Std({
@@ -15628,7 +16760,8 @@
           });
           plinthMat.envMapIntensity = 0.28;
           ['back', 'front', 'left', 'right'].forEach(function (side) {
-            var wallGeo = buildSkirtGeo(C.BufferGeometry, C.BufferAttribute, side, 64);
+            var wallGeo = buildSkirtGeo(C.BufferGeometry, C.BufferAttribute, side,
+              (side === 'back' || side === 'front') ? 384 : 160);
             var wall = new C.Mesh(wallGeo, plinthMat);
             wall.name = 'BeachPlinth_' + side;
             wall.castShadow = false;
@@ -15657,8 +16790,8 @@
           backRim.userData.nonPickable = true;
           beachGroup.add(backRim);
 
-          // ---- Optical PBR coastal shoreline water (Gerstner waves + isotropic animated normals + Beer-Lambert + SSS + sky/cloud reflections + organic surf foam + path-of-gold sun cast) ----
-          var waterGeo = new C.Plane(BEACH_W, BEACH_D, 144, 96);
+          // ---- Meadow-model coastal shoreline water (Gerstner swell + Meadow wave normals / planar reflection / refraction / fresnel / absorption / glint + organic surf foam) ----
+          var waterGeo = new C.Plane(BEACH_W, BEACH_D, 384, 96);
           waterGeo.rotateX(-Math.PI / 2);
           var wPos = waterGeo.attributes.position;
           var depthArr = new Float32Array(wPos.count);
@@ -15668,48 +16801,91 @@
             depthArr[wi] = WATER_Y - beachHeightLocal(wx, wz); // > 0 underwater
           }
           waterGeo.setAttribute('aDepth', new C.BufferAttribute(depthArr, 1));
+          // Cull triangles that can never contribute a pixel: fully
+          // landward of the discard depth, or fully past the outer
+          // blend where alpha is zero. Same image, less raster work
+          // (the landward half of the sheet was shading-then-discarding
+          // behind the dry sand).
+          (function cullShallowTris() {
+            var idxAttr = waterGeo.index;
+            if (!idxAttr) return;
+            var src = idxAttr.array;
+            var kept = [];
+            function vertDead(vi) {
+              var x = wPos.getX(vi), z = wPos.getZ(vi);
+              var outer = Math.max(smoothstep(48, 76, z),
+                smoothstep(228, 272, Math.abs(x)));
+              return depthArr[vi] < -0.35 || outer > 0.997;
+            }
+            for (var ti = 0; ti < src.length; ti += 3) {
+              var a = src[ti], b = src[ti + 1], c = src[ti + 2];
+              if (vertDead(a) && vertDead(b) && vertDead(c)) continue;
+              kept.push(a, b, c);
+            }
+            state.shallowTris = { before: src.length / 3, after: kept.length / 3 };
+            waterGeo.setIndex(kept);
+          })();
 
-          // Shared GLSL helpers so BeachShallowWater and BeachHorizonOcean are 100% pixel-identical across the transition
+          // Shared GLSL helpers so BeachShallowWater and the ocean
+          // disc are pixel-identical across the transition. The
+          // surface model is Meadow's river water, ported verbatim
+          // where scale allows: three flow-aligned wave-normal
+          // layers (weights 0.48/0.34/0.24, total slope 0.24),
+          // screen-space refraction (0.032, shore-tapered), planar
+          // reflection (0.040 normal distortion), Schlick fresnel
+          // F0 0.02, dual-lobe glint (pow900 x6 + pow60 x0.10).
+          // Colour grade is Beach-scoped (Meadow river sigma/scatter
+          // read as ink at ocean depth; see meadowWater below).
+          // Ocean-scale adaptations, stated:
+          // flow runs shoreward, normal flattening and tight-glint
+          // fade use ocean distances (Meadow's 18-75m would mirror-
+          // flat the whole sea), and the analytic sky reflection
+          // remains as the fallback when the planar pass is off.
           var waterCommonGLSL = [
             'uniform float uTime;',
             'uniform vec3 uSunDir;',
-            'uniform vec3 uDeep;',
-            'uniform vec3 uSky;',
             'uniform vec3 uFogColor;',
             'uniform float uFogDensity;',
-            'uniform sampler2D uWaterNormal;',
+            'uniform sampler2D uWaveTex;',
+            'uniform sampler2D uReflMap;',
+            'uniform sampler2D uRefrMap;',
+            'uniform vec2 uResolution;',
+            'uniform float uHasRefl;',
+            'uniform float uHasRefr;',
+            'uniform float uFoamAmt;',
+            'uniform float uDetailAmt;',
             'uniform sampler2D uSkyTexA;',
             'uniform float uHasSkyTex;',
             'uniform vec3 uDrift;',
             'uniform vec3 uCamDelta;',
             'uniform vec2 uElevRange;',
-            'vec3 sampleDualWaterNormal(vec2 wpXZ, float dist, float t, float strength, float allowFine) {',
-            '  float nFade = 1.0 - smoothstep(140.0, 460.0, dist) * 0.45;',
-            '  if (nFade < 0.05) return vec3(0.0, 1.0, 0.0);',
-            '  // 3 rotated non-harmonic layers drifting in lively cross-chop directions (zero stripes/tiling)',
-            '  vec2 uv1 = wpXZ * 0.037 + vec2(t * 0.068, -t * 0.215);',
-            '  vec2 uv2 = mat2(0.799, -0.602, 0.602, 0.799) * wpXZ * 0.081 + vec2(-t * 0.145, -t * 0.128);',
-            '  vec2 n1 = texture2D(uWaterNormal, uv1).rg * 2.0 - 1.0;',
-            '  vec2 n2 = texture2D(uWaterNormal, uv2).rg * 2.0 - 1.0;',
-            '  vec2 slope = (n1 * 0.56 + n2 * 0.44) * nFade;',
-            '  // Broad traveling analytic swell modulation so distant water visibly rolls forward',
-            '  float sPh1 = wpXZ.y * 0.34 + wpXZ.x * 0.07 + t * 2.35;',
-            '  float sPh2 = wpXZ.y * 0.58 - wpXZ.x * 0.21 + t * 3.10;',
-            '  slope.y += (cos(sPh1) * 0.14 + cos(sPh2) * 0.08) * nFade;',
-            '  slope.x += (cos(sPh1) * 0.03 - cos(sPh2) * 0.03) * nFade;',
-            '  if (allowFine > 0.5 && dist < 110.0) {',
-            '    float fineFade = 1.0 - smoothstep(18.0, 110.0, dist);',
-            '    vec2 uv3 = mat2(0.588, 0.809, -0.809, 0.588) * wpXZ * 0.195 + vec2(t * 0.185, -t * 0.245);',
-            '    vec2 n3 = texture2D(uWaterNormal, uv3).rg * 2.0 - 1.0;',
-            '    slope += n3 * 0.46 * fineFade;',
+            // Results shared with the calling main().
+            'float gWaveHeight;',
+            'float gFresnel;',
+            'float gReflWeight;',
+            'vec3 sampleMeadowNormal(vec2 wpXZ, float dist, float t, float strength) {',
+            '  vec2 flow = normalize(vec2(0.18, -1.0)); // shoreward, slight alongshore drift',
+            '  vec2 perp = vec2(-flow.y, flow.x);',
+            '  vec2 alongFlow = vec2(dot(wpXZ, flow), dot(wpXZ, perp));',
+            '  vec4 w1 = texture2D(uWaveTex, alongFlow * vec2(0.14, 0.22) - vec2(t * 0.25, 0.0));',
+            '  vec4 w2 = texture2D(uWaveTex, alongFlow * vec2(0.34, 0.46) - vec2(t * 0.44, sin(t * 0.5) * 0.04));',
+            '  vec2 localG = (w1.rg * 2.0 - 1.0) * 0.48 + (w2.rg * 2.0 - 1.0) * 0.34;',
+            '  gWaveHeight = mix(w1.b, w2.b, 0.42);',
+            '  if (uDetailAmt > 0.5) {',
+            '    vec4 w3 = texture2D(uWaveTex, wpXZ * 0.72 - flow * (t * 0.55) + vec2(0.41, 0.17));',
+            '    localG += (w3.rg * 2.0 - 1.0) * 0.24;',
+            '    gWaveHeight = mix(gWaveHeight, w3.b, 0.25);',
             '  }',
-            '  return normalize(vec3(-slope.x * strength, 1.0, -slope.y * strength));',
+            '  vec2 nSum = (flow * localG.x + perp * localG.y) * 0.24 * strength;',
+            '  vec3 n = normalize(vec3(-nSum.x, 1.0, -nSum.y));',
+            '  return normalize(mix(n, vec3(0.0, 1.0, 0.0), smoothstep(60.0, 320.0, dist) * 0.72));',
             '}',
             'vec3 horizonMistAt(vec3 dir, vec3 sunD) {',
             '  float sunDot = clamp(dot(dir, sunD), -1.0, 1.0);',
             '  float posSunDot = max(sunDot, 0.0);',
             '  float antiSun = clamp(-sunDot, 0.0, 1.0);',
-            '  vec3 h = mix(uFogColor, vec3(0.76, 0.68, 0.52), pow(posSunDot, 4.0) * 0.58);',
+            '  float ps2 = posSunDot * posSunDot;',
+            '  vec3 h = mix(uFogColor, vec3(0.76, 0.68, 0.52), ps2 * ps2 * 0.58);',
             '  h = mix(h, vec3(0.085, 0.205, 0.435), antiSun * antiSun * 0.42);',
             '  return h;',
             '}',
@@ -15720,14 +16896,15 @@
             '  float posSunDot = max(sunDot, 0.0);',
             '  float antiSun = clamp(-sunDot, 0.0, 1.0);',
             '  float horizonBand = exp(-up * 6.5);',
-            '  vec3 hCol = mix(uFogColor, vec3(0.82, 0.72, 0.54), pow(posSunDot, 4.0) * horizonBand * 0.62);',
+            '  float ps2 = posSunDot * posSunDot; float ps4 = ps2 * ps2;',
+            '  vec3 hCol = mix(uFogColor, vec3(0.82, 0.72, 0.54), ps4 * horizonBand * 0.62);',
             '  hCol = mix(hCol, vec3(0.085, 0.205, 0.435), antiSun * antiSun * 0.45);',
             '  vec3 sc = mix(hCol, vec3(0.068, 0.205, 0.465), smoothstep(0.0, 0.11, up));',
             '  sc = mix(sc, vec3(0.036, 0.145, 0.365), smoothstep(0.08, 0.36, up));',
             '  sc = mix(sc, vec3(0.022, 0.095, 0.275), smoothstep(0.32, 0.85, up));',
-            '  // Solar Mie sky halo reflected crisply across wave faces',
-            '  sc += vec3(1.0, 0.88, 0.64) * pow(posSunDot, 10.0) * 0.42;',
-            '  sc += vec3(1.0, 0.96, 0.84) * pow(posSunDot, 96.0) * 1.15;',
+            '  float ps8 = ps4 * ps4; float ps16 = ps8 * ps8; float ps32 = ps16 * ps16; float ps64 = ps32 * ps32; float ps128 = ps64 * ps64;',
+            '  sc += vec3(1.0, 0.88, 0.64) * ps8 * ps2 * 0.30;',
+            '  sc += vec3(1.0, 0.96, 0.84) * ps128 * ps32 * 0.42;',
             '  sc = mix(sc, sc * vec3(0.86, 0.95, 1.08), antiSun * antiSun * 0.34);',
             '  if (uHasSkyTex > 0.5 && cloudWeight > 0.04) {',
             '    float tShell = 7.4 / max(up, 0.055);',
@@ -15745,53 +16922,74 @@
             '  }',
             '  return sc;',
             '}',
-            'float ggxSpec(vec3 N, vec3 V, vec3 L, float rough) {',
-            '  vec3 H = normalize(L + V);',
-            '  float ndh = max(dot(N, H), 0.0);',
-            '  float a = rough * rough;',
-            '  float a2 = a * a;',
-            '  float denom = ndh * ndh * (a2 - 1.0) + 1.0;',
-            '  float D = a2 / (3.14159265 * denom * denom + 0.0001);',
-            '  return D * 0.045;',
-            '}',
-            'vec3 sampleSunCast(vec2 wpXZ, vec3 hDir, vec3 N, vec3 V, vec3 L, float dist, float t) {',
-            '  vec3 sunXZ = normalize(vec3(L.x, 0.0001, L.z));',
-            '  float align = max(dot(hDir, sunXZ), 0.0);',
-            '  vec3 warmGold = vec3(1.0, 0.90, 0.64);',
-            '  vec3 hotWhite = vec3(1.0, 0.98, 0.90);',
-            '  // Broad subtle crest sparkle across the sunlit ocean so ripples never look dead',
-            '  float ambientGlint = pow(max(dot(N, normalize(L + V)), 0.0), 64.0) * 0.35;',
-            '  if (align < 0.42) return hotWhite * ambientGlint;',
-            '  float farT = smoothstep(20.0, 280.0, dist);',
-            '  float conePow = mix(22.0, 5.2, farT);',
-            '  float cone = pow(align, conePow);',
-            '  // Fast-dancing high-contrast choppy facet reads => separated crisp golden diamonds',
-            '  vec2 gUv1 = wpXZ * mix(0.24, 0.092, farT) + vec2(t * 0.21, -t * 0.36);',
-            '  vec2 gUv2 = mat2(0.755, -0.656, 0.656, 0.755) * wpXZ * mix(0.35, 0.145, farT) + vec2(-t * 0.29, -t * 0.19);',
-            '  vec2 gn1 = texture2D(uWaterNormal, gUv1).rg * 2.0 - 1.0;',
-            '  vec2 gn2 = texture2D(uWaterNormal, gUv2).rg * 2.0 - 1.0;',
-            '  vec2 gSlope = (gn1 + gn2) * 1.12;',
-            '  vec3 chopN = normalize(vec3(N.x - gSlope.x * 0.85, 1.0, N.z - gSlope.y * 0.85));',
-            '  vec3 H = normalize(L + V);',
-            '  float ndh = max(dot(chopN, H), 0.0);',
-            '  // Crisp separated bright diamond/oval solar flecks matching path-of-gold reference',
-            '  float glintRaw = smoothstep(mix(0.942, 0.912, farT), 0.992, ndh);',
-            '  float glintPeak = pow(ndh, 160.0);',
-            '  float sparkCol = (glintRaw * 3.8 + glintPeak * 3.2) * cone;',
-            '  float ribbon = ggxSpec(N, V, L, 0.055) * 2.4 + ggxSpec(N, V, L, 0.18) * 0.55;',
-            '  float pathGlow = pow(align, 18.0) * 0.38 * (0.45 + 0.55 * farT);',
-            '  return mix(warmGold, hotWhite, clamp(glintRaw + glintPeak * 0.65, 0.0, 1.0)) * sparkCol + hotWhite * (ribbon * 0.75 + ambientGlint) + warmGold * pathGlow;',
-            '}',
             'vec3 sampleHorizonSunGlow(vec3 hDir, vec3 L, float dist) {',
             '  vec3 sunXZ = normalize(vec3(L.x, 0.0001, L.z));',
             '  float align = max(dot(hDir, sunXZ), 0.0);',
             '  if (align < 0.45) return vec3(0.0);',
             '  float hMask = smoothstep(75.0, 310.0, dist);',
-            '  float core = pow(align, 22.0) * 2.15;',
-            '  float spread = pow(align, 6.0) * 0.62;',
+            '  float al2 = align * align; float al4 = al2 * al2; float al8 = al4 * al4; float al16 = al8 * al8; float al32 = al16 * al16;',
+            '  float core = al32 * al4 * 0.8;',
+            '  float spread = al8 * 0.36;',
             '  return (vec3(1.0, 0.96, 0.84) * core + vec3(1.0, 0.86, 0.60) * spread) * hMask;',
             '}',
+            // Meadow water body: refraction + planar reflection +
+            // fresnel + absorption/scatter + glint. depth is the
+            // water column in metres; reflClip is the mirrored-
+            // camera clip position. Foam and horizon fog stay with
+            // the caller (Beach shoreline system).
+            'vec3 meadowWater(vec3 wp, vec3 N, vec3 V, vec3 L, float dist, float depth, vec4 reflClip, float fogF) {',
+            '  vec2 screenUV = gl_FragCoord.xy / max(uResolution, vec2(1.0));',
+            '  float shoreTaper = smoothstep(0.0, 0.22, depth);',
+            '  vec3 refractedBed;',
+            '  if (uHasRefr > 0.5) {',
+            '    vec2 refrUV = clamp(screenUV + vec2(N.x, N.z) * 0.032 * shoreTaper, 0.002, 0.998);',
+            '    refractedBed = texture2D(uRefrMap, refrUV).rgb;',
+            '  } else {',
+            '    refractedBed = vec3(0.52, 0.46, 0.26); // analytic lit sandy bed fallback (matches refr bed brightness)',
+            '  }',
+            '  vec3 envRefl;',
+            '  if (uHasRefl > 0.5) {',
+            '    vec2 baseReflUV = (reflClip.xy / max(reflClip.w, 0.001)) * 0.5 + 0.5;',
+            '    vec2 reflUV = clamp(baseReflUV + vec2(N.x, N.z) * 0.040, 0.002, 0.998);',
+            '    envRefl = texture2D(uReflMap, reflUV).rgb;',
+            '    // Floor the planar sample with 30% analytic sky so dark',
+            '    // cloud bottoms / reflected geometry can never pull the',
+            '    // surface back toward ink; clouds still reflect on top.',
+            '    envRefl = mix(envRefl, sampleSkyRefl(reflect(-V, N), L, 0.0), 0.30);',
+            '  } else {',
+            '    envRefl = sampleSkyRefl(reflect(-V, N), L, (1.0 - fogF) * 0.95);',
+            '  }',
+            '  float ndotv = clamp(dot(N, V), 0.0, 1.0);',
+            '  gFresnel = 0.02 + 0.98 * pow(1.0 - ndotv, 5.0);',
+            '  vec3 halfVec = normalize(L + V);',
+            '  float nDotH = max(dot(N, halfVec), 0.0);',
+            '  float glintFade = 1.0 - smoothstep(180.0, 420.0, dist) * 0.7;',
+            '  vec3 sunGlint = vec3(1.0, 0.94, 0.80) * (pow(nDotH, 900.0) * 6.0 * glintFade + pow(nDotH, 60.0) * 0.10);',
+            '  // Beach ocean grade (Anthony: Meadow river tuning read as',
+            '  // ink at ocean depth). Meadow sigma (2.2,1.35,1.48) killed',
+            '  // the sandy bed within ~1 m and its scatter (0.014,0.036,',
+            '  // 0.034) is near-black, so deep water simulated at display',
+            '  // RGB ~(23,65,53) before reflection. Clear-ocean grade:',
+            '  // red absorbed first, green/blue carry; luminous scatter',
+            '  // grading pale turquoise -> deep blue with depth; bed term',
+            '  // x0.75 surface loss with a blue-green tint. Simulated',
+            '  // (ACES 1.08 + sRGB, lit bed, sky reflection mixed):',
+            '  // 0.15 m ~(180,201,187), 0.8 m ~(104,186,192),',
+            '  // 1.5 m ~(82,161,195), 2.2 m ~(90,152,200), horizon',
+            '  // ~(134,180,212). Meadow own water (app.js) untouched.',
+            '  vec3 sigma = vec3(3.0, 0.85, 0.55);',
+            '  vec3 scatterCol = mix(vec3(0.04, 0.19, 0.26), vec3(0.012, 0.07, 0.34),',
+            '                        smoothstep(0.2, 2.0, depth));',
+            '  vec3 transmittance = exp(-sigma * max(depth, 0.0));',
+            '  vec3 underwaterCol = refractedBed * vec3(0.60, 0.735, 0.90) * transmittance',
+            '                     + scatterCol * (1.0 - transmittance);',
+            '  // Fresnel floor 0.10 (was ~0.02): sky/cloud reflection',
+            '  // stays visible at steep angles, grazing still dominates.',
+            '  gReflWeight = clamp(0.10 + gFresnel * 0.86, 0.0, 0.96);',
+            '  return mix(underwaterCol, envRefl, gReflWeight) + sunGlint;',
+            '}',
           ].join('\n');
+
 
           waterMat = new C.ShaderMaterial({
             transparent: true,
@@ -15799,12 +16997,17 @@
             uniforms: {
               uTime: sharedTime,
               uSunDir: sharedSunDir,
-              uShallow: { value: new C.Color(0x22b8bc) },
-              uDeep: { value: new C.Color(0x042d4c) },
-              uSky: { value: new C.Color(0xbce0f5) },
               uFogColor: sharedFogColor,
               uFogDensity: sharedFogDensity,
-              uWaterNormal: { value: waterNormalTex },
+              uWaveTex: sharedWaveTex,
+              uReflMap: sharedReflTex,
+              uRefrMap: sharedRefrTex,
+              uResolution: sharedResolution,
+              uHasRefl: sharedHasRefl,
+              uHasRefr: sharedHasRefr,
+              uMirrorMatrix: sharedMirrorMatrix,
+              uFoamAmt: sharedFoamAmt,
+              uDetailAmt: sharedDetailAmt,
               uFoamTex: { value: foamTex },
               uSkyTexA: sharedSkyTex,
               uHasSkyTex: sharedHasSkyTex,
@@ -15815,11 +17018,13 @@
             vertexShader: [
               'attribute float aDepth;',
               'uniform float uTime;',
+              'uniform mat4 uMirrorMatrix;',
               'varying float vDepth;',
               'varying float vWaveH;',
               'varying vec2 vLocalXZ;',
               'varying vec3 vWorldPos;',
               'varying vec3 vNormalW;',
+              'varying vec4 vReflClipPos;',
               'void gerstner(vec2 xz, vec2 dir, float amp, float len, float steep, float spd, float t, inout vec3 off, inout vec3 tangent, inout vec3 binorm) {',
               '  float k = 6.2831853 / len;',
               '  float f = k * (dot(dir, xz) - spd * t);',
@@ -15837,7 +17042,7 @@
               '  vec3 p = position;',
               '  vLocalXZ = p.xz;',
               '  float mask = smoothstep(-0.04, 0.45, aDepth);',
-              '  float edgeDamp = (1.0 - smoothstep(55.0, 96.0, abs(p.x)) * 0.72) * (1.0 - smoothstep(52.0, 78.0, p.z) * 0.85);',
+              '  float edgeDamp = (1.0 - smoothstep(215.0, 272.0, abs(p.x)) * 0.72) * (1.0 - smoothstep(52.0, 78.0, p.z) * 0.85);',
               '  float wMask = mask * edgeDamp;',
               '  vec3 off = vec3(0.0);',
               '  vec3 T = vec3(1.0, 0.0, 0.0);',
@@ -15851,57 +17056,55 @@
               '  vNormalW = normalize(cross(B, T));',
               '  vec4 wp = modelMatrix * vec4(p, 1.0);',
               '  vWorldPos = wp.xyz;',
+              '  vReflClipPos = uMirrorMatrix * wp;',
               '  gl_Position = projectionMatrix * viewMatrix * wp;',
               '}'
             ].join('\n'),
             fragmentShader: waterCommonGLSL + '\n' + [
-              'uniform vec3 uShallow;',
               'uniform sampler2D uFoamTex;',
               'varying float vDepth;',
               'varying float vWaveH;',
               'varying vec2 vLocalXZ;',
               'varying vec3 vWorldPos;',
               'varying vec3 vNormalW;',
+              'varying vec4 vReflClipPos;',
               'void main() {',
-              '  if (vDepth < -0.22) discard;',
+              '  // No discard anywhere in this shader: alpha-zero early-outs',
+              '  // blend as a no-op but let the GPU early-depth-reject the',
+              '  // sheet where dry sand occludes it (discard disabled that',
+              '  // and the whole hidden sheet shaded every frame).',
+              '  float outerBlend = max(smoothstep(48.0, 76.0, vLocalXZ.y), smoothstep(228.0, 272.0, abs(vLocalXZ.x)));',
+              '  if (vDepth < -0.22 || outerBlend > 0.995) { gl_FragColor = vec4(0.0); return; }',
               '  // Smooth energetic multi-wave swash surge synchronized with wet-sand shoreline',
               '  float swash = sin(vWorldPos.x * 0.075 - uTime * 1.45) * 0.058 + sin(vWorldPos.x * 0.18 + uTime * 1.95) * 0.025 + sin(uTime * 1.75) * 0.088;',
               '  float edgeNoise = (sin(vWorldPos.x * 0.36 + uTime * 0.85) * 0.016 + cos(vWorldPos.x * 0.88 - uTime * 1.15) * 0.009);',
+              '  if (uFoamAmt > 0.5 && vDepth < 2.2) {',
+              '    edgeNoise += (texture2D(uFoamTex, vWorldPos.xz * 0.021 + vec2(uTime * 0.006, -uTime * 0.011)).r - 0.5) * 0.085;',
+              '    edgeNoise += (texture2D(uFoamTex, vWorldPos.xz * 0.063 + vec2(-uTime * 0.014, -uTime * 0.02)).g - 0.5) * 0.04;',
+              '  }',
               '  float d = vDepth + swash + edgeNoise;',
-              '  if (d < -0.08) discard;',
+              '  if (d < -0.08) { gl_FragColor = vec4(0.0); return; }',
               '  float dClamped = max(d, 0.0);',
-              '  float dist = length(cameraPosition - vWorldPos);',
-              '  vec3 V = normalize(cameraPosition - vWorldPos);',
+              '  vec3 toCam = cameraPosition - vWorldPos;',
+              '  float dist = length(toCam);',
+              '  vec3 V = toCam / dist;',
               '  vec3 L = normalize(uSunDir);',
-              '  vec3 hDir = normalize(vec3(vWorldPos.x - cameraPosition.x, 0.0, vWorldPos.z - cameraPosition.z));',
+              '  vec3 hDir = normalize(vec3(-toCam.x, 0.0, -toCam.z));',
               '  float fogF = clamp(1.0 - exp(-uFogDensity * uFogDensity * dist * dist), 0.0, 1.0);',
-              '  // Smooth outer transition factor so shallow water dissolves invisibly into BeachHorizonOcean',
-              '  float outerBlend = max(smoothstep(48.0, 76.0, vLocalXZ.y), smoothstep(70.0, 96.0, abs(vLocalXZ.x)));',
-              '  // Fast lively choppy multi-directional normals matched identically to horizonMat at outer edge',
-              '  float nStr = mix(1.12 * smoothstep(0.0, 0.20, dClamped) + 0.36, 1.04, outerBlend);',
-              '  vec3 mapN = sampleDualWaterNormal(vWorldPos.xz, dist, uTime, nStr, 1.0 - outerBlend);',
+              '  // Meadow wave normals over the Beach Gerstner swell;',
+              '  // calmer in the swash, full Meadow strength offshore so',
+              '  // the sheet matches the disc at the outer blend.',
+              '  float nStr = mix(0.45 + 0.55 * smoothstep(0.0, 0.20, dClamped), 1.0, outerBlend);',
+              '  vec3 mapN = sampleMeadowNormal(vWorldPos.xz, dist, uTime, nStr);',
               '  vec3 N = normalize(vec3(vNormalW.x + mapN.x, vNormalW.y * mapN.y, vNormalW.z + mapN.z));',
-              '  float ndv = max(dot(N, V), 0.001);',
-              '  // Crisp grazing Fresnel sky/cloud reflection',
-              '  float fres = 0.04 + 0.96 * pow(1.0 - ndv, 3.6);',
-              '  // Deep Beer-Lambert absorption transitioning fully to uDeep before the outer edge',
-              '  float optDepth = dClamped / max(ndv * 0.65 + 0.35, 0.35);',
-              '  vec3 absorb = exp(-optDepth * vec3(2.25, 0.85, 0.56));',
-              '  float shallowMix = clamp((absorb.g * 0.78 + absorb.b * 0.28) * (1.0 - outerBlend), 0.0, 1.0);',
-              '  float waveShade = mix(mix(0.70, 1.24, smoothstep(-0.15, 0.15, vWaveH)) * (0.80 + 0.34 * max(dot(N, L), 0.0)), 1.0, outerBlend);',
-              '  vec3 scatter = mix(uDeep, uShallow, shallowMix) * waveShade;',
-              '  // Backlit emerald-turquoise subsurface scattering inside wave crests',
-              '  float sssView = pow(max(dot(V, -(L + N * 0.38)), 0.0), 2.5);',
-              '  float sssCrest = smoothstep(-0.02, 0.14, vWaveH) * (1.0 - outerBlend);',
-              '  vec3 sssCol = vec3(0.06, 0.68, 0.64) * (sssView * 0.95 + 0.24) * sssCrest * 0.82;',
-              '  // Vivid reflected sky + drifting clouds',
-              '  vec3 reflCol = sampleSkyRefl(reflect(-V, N), L, (1.0 - fogF) * 0.95);',
-              '  vec3 col = mix(scatter + sssCol, reflCol, clamp(fres * 0.90, 0.08, 0.90));',
-              '  // Blazing sparkling path-of-gold sun cast dancing across every moving ripple',
-              '  col += sampleSunCast(vWorldPos.xz, hDir, N, V, L, dist, uTime) * smoothstep(0.0, 0.08, dClamped);',
+              '  // Meadow water body. Depth deepens toward the disc value',
+              '  // across the outer blend so the two surfaces agree where',
+              '  // the sheet fades out.',
+              '  float effDepth = mix(dClamped, 2.2, outerBlend);',
+              '  vec3 col = meadowWater(vWorldPos, N, V, L, dist, effDepth, vReflClipPos, fogF);',
               '  // Realistic organic surf foam: crisp surging lip + 2 curved breaking rollers + wispy fade (no honeycomb net)',
               '  float foam = 0.0;',
-              '  if (dClamped < 1.25 && outerBlend < 0.85) {',
+              '  if (uFoamAmt > 0.5 && dClamped < 1.25 && outerBlend < 0.85) {',
               '    float fDist = (1.0 - smoothstep(32.0, 130.0, dist)) * (1.0 - outerBlend);',
               '    vec2 fWarp = vec2(sin(vWorldPos.x * 0.11 + vWorldPos.z * 0.09 - uTime * 0.62), cos(vWorldPos.x * 0.14 - vWorldPos.z * 0.11 + uTime * 0.54)) * 0.26;',
               '    vec2 fUv1 = vWorldPos.xz * 0.085 + fWarp + vec2(uTime * 0.035, -uTime * 0.145);',
@@ -15911,23 +17114,27 @@
               '    // Thin bright swash lip right at leading edge of water',
               '    float lip = (1.0 - smoothstep(0.02, 0.11, dClamped)) * smoothstep(-0.01, 0.035, dClamped);',
               '    // Delicate wispy receding trail fading quickly instead of carpeting the whole bay',
-              '    float trail = (1.0 - smoothstep(0.06, 0.30, dClamped)) * frothMask * smoothstep(0.02, 0.09, dClamped) * 0.52;',
+              '    float trail = (1.0 - smoothstep(0.06, 0.30, dClamped)) * frothMask * smoothstep(0.02, 0.09, dClamped) * 0.34;',
               '    // Two curvy fast-moving shoreward breaking surf rollers',
-              '    float curve = sin(vWorldPos.x * 0.045 + 0.6) * 2.6 + sin(vWorldPos.x * 0.11 - 1.3) * 1.1;',
+              '    float curve = sin(vWorldPos.x * 0.045 + 0.6) * 3.4 + sin(vWorldPos.x * 0.11 - 1.3) * 1.6 + sin(vWorldPos.x * 0.23 + 2.0) * 0.7;',
               '    float roll = vWorldPos.z + curve + uTime * 4.85;',
-              '    float w1 = exp(-pow(fract(roll * 0.048) - 0.5, 2.0) * 140.0);',
-              '    float w2 = exp(-pow(fract(roll * 0.048 + 0.44) - 0.5, 2.0) * 170.0);',
+              '    float r1 = fract(roll * 0.048) - 0.5;',
+              '    float r2 = fract(roll * 0.048 + 0.44) - 0.5;',
+              '    float w1 = exp(-r1 * r1 * 220.0);',
+              '    float w2 = exp(-r2 * r2 * 260.0);',
               '    float surfZone = smoothstep(0.14, 0.34, dClamped) * (1.0 - smoothstep(0.75, 1.18, dClamped));',
-              '    float rollers = max(w1, w2 * 0.80) * surfZone * mix(0.28, 1.0, frothMask) * fDist;',
+              '    float rollers = max(w1, w2 * 0.80) * surfZone * mix(0.15, 1.0, frothMask) * fDist;',
               '    float whitecap = smoothstep(0.12, 0.21, vWaveH) * frothMask * 0.85 * fDist;',
-              '    foam = clamp(lip * mix(0.55, 1.0, frothMask) * 0.92 + trail + rollers * 0.92 + whitecap, 0.0, 1.0);',
+              '    whitecap += smoothstep(0.84, 0.98, gWaveHeight) * frothMask * 0.18 * fDist * surfZone;',
+              '    foam = clamp(lip * mix(0.55, 1.0, frothMask) * 0.80 + trail + rollers * 0.65 + whitecap, 0.0, 1.0);',
               '    float foamLit = 0.58 + 0.42 * max(dot(N, L), 0.0);',
-              '    vec3 foamCol = mix(vec3(0.76, 0.86, 0.92), vec3(1.0, 0.99, 0.96), foamLit);',
+              '    vec3 foamCol = mix(vec3(0.68, 0.78, 0.85), vec3(0.92, 0.91, 0.88), foamLit);',
               '    col = mix(col, foamCol, foam);',
               '  }',
-              '  // Silky shoreline feather + seamless outer blend into BeachHorizonOcean',
-              '  float alpha = clamp((1.0 - absorb.r * 0.88) * 0.92 + fres * 0.38 + foam * 0.72, 0.0, 0.99);',
-              '  alpha *= smoothstep(0.0, 0.14, d);',
+              '  // Meadow shoreline feather (colour already carries the',
+              '  // refracted bed, so alpha is ~1 over water) + seamless',
+              '  // outer blend into the ocean disc.',
+              '  float alpha = clamp(smoothstep(-0.02, 0.06, d) + foam * 0.5, 0.0, 1.0);',
               '  alpha *= (1.0 - smoothstep(0.0, 1.0, outerBlend));',
               '  vec3 fogCol = horizonMistAt(hDir, L);',
               '  col = mix(col, fogCol, fogF);',
@@ -15945,19 +17152,29 @@
           waterMesh.renderOrder = 2;
           waterMesh.userData.nonPickable = true;
           beachGroup.add(waterMesh);
+          waterMeshRef = waterMesh;
 
-          // Seamless distant ocean sheet running UNDER the outer bay edge (z=32..620) with pixel-matched shader
+          // Continuous ocean disc running UNDER the sand and the shallow bay,
+          // out to the horizon on both sides, pixel-matched to the shallow
+          // water shader (same sun/fresnel/sky-reflection lighting) with real
+          // animated vertex swell so it never reads as a flat image plane.
           horizonMat = new C.ShaderMaterial({
             transparent: false,
             depthWrite: true,
             uniforms: {
               uTime: sharedTime,
               uSunDir: sharedSunDir,
-              uDeep: waterMat.uniforms.uDeep,
-              uSky: waterMat.uniforms.uSky,
               uFogColor: sharedFogColor,
               uFogDensity: sharedFogDensity,
-              uWaterNormal: waterMat.uniforms.uWaterNormal,
+              uWaveTex: sharedWaveTex,
+              uReflMap: sharedReflTex,
+              uRefrMap: sharedRefrTex,
+              uResolution: sharedResolution,
+              uHasRefl: sharedHasRefl,
+              uHasRefr: sharedHasRefr,
+              uMirrorMatrix: sharedMirrorMatrix,
+              uFoamAmt: sharedFoamAmt,
+              uDetailAmt: sharedDetailAmt,
               uSkyTexA: sharedSkyTex,
               uHasSkyTex: sharedHasSkyTex,
               uDrift: sharedDrift,
@@ -15965,34 +17182,61 @@
               uElevRange: sharedElevRange,
             },
             vertexShader: [
+              'uniform float uTime;',
+              'uniform mat4 uMirrorMatrix;',
               'varying vec3 vWorldPos;',
+              'varying vec3 vNormalW;',
+              'varying vec2 vLocalXZ;',
+              'varying vec4 vReflClipPos;',
               'void main() {',
-              '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+              '  vec3 p = position;',
+              '  vLocalXZ = p.xz;',
+              '  float r = length(p.xz - vec2(0.0, 18.0));',
+              '  // Still under the sand/shallow bay (no poke-through), full swell',
+              '  // offshore and along both flanks, calming into the fogged rim.',
+              '  float mask = smoothstep(95.0, 240.0, r) * (1.0 - smoothstep(320.0, 620.0, r) * 0.75);',
+              '  float ph1 = p.z * 0.21 + p.x * 0.05 + sin(p.x * 0.03 + uTime * 0.18) * 1.2 + uTime * 1.55;',
+              '  float ph2 = p.z * 0.34 - p.x * 0.13 - sin(p.x * 0.021 - uTime * 0.13) * 1.5 + uTime * 2.2;',
+              '  float ph3 = p.z * 0.55 + p.x * 0.22 + uTime * 2.9;',
+              '  float a1 = 0.11 * mask, a2 = 0.06 * mask, a3 = 0.028 * mask;',
+              '  p.y += sin(ph1) * a1 + sin(ph2) * a2 + sin(ph3) * a3;',
+              '  float sx = cos(ph1) * a1 * 0.05 - cos(ph2) * a2 * 0.13 + cos(ph3) * a3 * 0.22;',
+              '  float sz = cos(ph1) * a1 * 0.21 + cos(ph2) * a2 * 0.34 + cos(ph3) * a3 * 0.55;',
+              '  vNormalW = normalize(vec3(-sx, 1.0, -sz));',
+              '  vec4 wp = modelMatrix * vec4(p, 1.0);',
               '  vWorldPos = wp.xyz;',
+              '  vReflClipPos = uMirrorMatrix * wp;',
               '  gl_Position = projectionMatrix * viewMatrix * wp;',
               '}'
             ].join('\n'),
             fragmentShader: waterCommonGLSL + '\n' + [
               'varying vec3 vWorldPos;',
+              'varying vec3 vNormalW;',
+              'varying vec2 vLocalXZ;',
+              'varying vec4 vReflClipPos;',
               'void main() {',
               '  float dist = length(cameraPosition - vWorldPos);',
               '  vec3 L = normalize(uSunDir);',
               '  vec3 hDir = normalize(vec3(vWorldPos.x - cameraPosition.x, 0.0, vWorldPos.z - cameraPosition.z));',
               '  vec3 fogCol = horizonMistAt(hDir, L);',
               '  float fogF = clamp(1.0 - exp(-uFogDensity * uFogDensity * dist * dist), 0.0, 1.0);',
-              '  float edgeFade = smoothstep(340.0, 560.0, length(vWorldPos.xz - vec2(' + BEACH_X.toFixed(1) + ', 60.0)));',
+              '  // Rim dissolves into horizon mist well before the disc edge, so',
+              '  // the waterline meets the sky with haze, never a hard cut.',
+              '  float edgeFade = smoothstep(500.0, 845.0, length(vLocalXZ - vec2(0.0, 18.0)));',
               '  vec3 hGlow = sampleHorizonSunGlow(hDir, L, dist);',
-              '  if (fogF > 0.96 || edgeFade > 0.96) {',
+              '  if (fogF > 0.88 || edgeFade > 0.82) {',
               '    gl_FragColor = vec4(fogCol + hGlow, 1.0);',
               '  } else {',
               '    vec3 V = normalize(cameraPosition - vWorldPos);',
-              '    vec3 N = sampleDualWaterNormal(vWorldPos.xz, dist, uTime, 1.04, 0.0);',
-              '    float ndv = max(dot(N, V), 0.001);',
-              '    float fres = 0.04 + 0.96 * pow(1.0 - ndv, 3.6);',
-              '    vec3 reflCol = sampleSkyRefl(reflect(-V, N), L, (1.0 - fogF) * 0.95);',
-              '    vec3 col = mix(uDeep, reflCol, clamp(fres * 0.90, 0.08, 0.90));',
-              '    col += sampleSunCast(vWorldPos.xz, hDir, N, V, L, dist, uTime);',
+              '    float nCalm = 1.0 - smoothstep(110.0, 330.0, dist) * 0.92;',
+              '    vec3 mapN = sampleMeadowNormal(vWorldPos.xz, dist, uTime, nCalm);',
+              '    vec3 swellN = normalize(mix(vec3(0.0, 1.0, 0.0), vNormalW, nCalm));',
+              '    vec3 N = normalize(vec3(swellN.x + mapN.x, swellN.y * mapN.y, swellN.z + mapN.z));',
+              '    // Open ocean: Meadow water at full depth (2.2m column,',
+              '    // matching the shallow sheet outer blend).',
+              '    vec3 col = meadowWater(vWorldPos, N, V, L, dist, 2.2, vReflClipPos, fogF);',
               '    col = mix(col, fogCol, fogF);',
+              '    col = mix(col, fogCol, smoothstep(160.0, 340.0, dist) * 0.90);',
               '    col = mix(col, fogCol, edgeFade);',
               '    col += hGlow;',
               '    gl_FragColor = vec4(col, 1.0);',
@@ -16003,34 +17247,55 @@
             ].join('\n'),
           });
 
-          // Main ocean sheet overlapping cleanly under shallow bay (z = +32m .. +632m) out to the horizon
-          var farOceanGeo = new C.Plane(1400, 600, 1, 1);
-          farOceanGeo.rotateX(-Math.PI / 2);
-          var farOcean = new C.Mesh(farOceanGeo, horizonMat);
-          farOcean.name = 'BeachHorizonOcean';
-          farOcean.position.set(0, WATER_Y - 0.025, 32 + 300);
-          farOcean.renderOrder = 1;
-          farOcean.userData.nonPickable = true;
-          beachGroup.add(farOcean);
+          // Single ocean disc under everything: shoreline continues past
+          // both ends of the sand, horizon is water in every seaward view.
+          var ocean = new C.Mesh(buildOceanDiscGeo(C.BufferGeometry, C.BufferAttribute), horizonMat);
+          ocean.name = 'BeachOceanDisc';
+          ocean.position.set(0, WATER_Y - 0.045, 0);
+          ocean.renderOrder = 1;
+          ocean.frustumCulled = false;
+          ocean.userData.nonPickable = true;
+          beachGroup.add(ocean);
+          oceanMeshRef = ocean;
 
-          // Left & right flank ocean sheets continuing the shoreline seamlessly outside |x| > 72
-          var wingGeoL = new C.Plane(600, 26, 1, 1);
-          wingGeoL.rotateX(-Math.PI / 2);
-          var wingL = new C.Mesh(wingGeoL, horizonMat);
-          wingL.name = 'BeachHorizonOceanLeft';
-          wingL.position.set(-HALF_W - 270, WATER_Y - 0.025, 22);
-          wingL.renderOrder = 1;
-          wingL.userData.nonPickable = true;
-          beachGroup.add(wingL);
-
-          var wingGeoR = new C.Plane(600, 26, 1, 1);
-          wingGeoR.rotateX(-Math.PI / 2);
-          var wingR = new C.Mesh(wingGeoR, horizonMat);
-          wingR.name = 'BeachHorizonOceanRight';
-          wingR.position.set(HALF_W + 270, WATER_Y - 0.025, 22);
-          wingR.renderOrder = 1;
-          wingR.userData.nonPickable = true;
-          beachGroup.add(wingR);
+          // Planar reflection/refraction targets for the Meadow
+          // ocean model, created with Meadow's own target format
+          // (half-float, linear) copied from its reflection
+          // texture. Sized per-frame by runBeachWaterPasses at
+          // Meadow's 0.58x/0.42x buffer fractions. If the engine
+          // RT/camera constructors are unavailable the shader
+          // stays on its analytic fallback (has* = 0).
+          try {
+            var THREE = window.__SKY_THREE__ || {};
+            if (THREE.RT && THREE.PerspCam) {
+              reflRT = new THREE.RT(640, 360);
+              refrRT = new THREE.RT(640, 360);
+              [reflRT, refrRT].forEach(function (rt) {
+                if (meadowReflTex) {
+                  rt.texture.type = meadowReflTex.type;
+                  rt.texture.format = meadowReflTex.format;
+                  rt.texture.colorSpace = meadowReflTex.colorSpace;
+                }
+                rt.texture.minFilter = 1006; // LinearFilter
+                rt.texture.magFilter = 1006;
+                rt.texture.generateMipmaps = false;
+                rt.texture.needsUpdate = true;
+              });
+              reflCam = new THREE.PerspCam(60, 1, 0.1, 2000);
+              sharedReflTex.value = reflRT.texture;
+              sharedRefrTex.value = refrRT.texture;
+              applyPerf();
+            }
+          } catch (e) {
+            reflRT = null; refrRT = null; reflCam = null;
+            sharedHasRefl.value = 0.0;
+            sharedHasRefr.value = 0.0;
+          }
+          // Static slab: compose matrices once, skip per-frame updates.
+          beachGroup.traverse(function (o) {
+            o.updateMatrix();
+            o.matrixAutoUpdate = false;
+          });
 
           // Dedicated soft coastal hemisphere fill (Beach only)
           if (C.Hemi) {
@@ -16040,12 +17305,178 @@
             scene.add(beachBounce);
           }
 
+          // ---- Beach props (CC BY 4.0, credits in assets/CREDITS.md and on
+          // each placed object): natural scale cues on the dry sand, offset
+          // so the shoreline/water view stays open. Loaded async through the
+          // engine model path; grounded on beachHeightLocal with shadows.
+          var PROP_SPECS = [
+            { name: 'Beach Umbrella', key: 'umbrella', path: 'assets/beach/beach_umbrella.glb',
+              height: 2.15, x: -7.6, z: 6.5, yaw: 0.5, tiltZ: 0.055, sink: 0.03,
+              credit: '"Beach Umbrella" (https://skfb.ly/6SYTu) by stealth86 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).' },
+            { name: 'Beach Chair', key: 'chair', path: 'assets/beach/beach_chair.glb',
+              height: 0.95, x: -6.2, z: 7.8, yaw: 0.35, sink: 0.02,
+              credit: '"Beach Chair" (https://skfb.ly/6TZVB) by Akshat is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).' },
+            { name: 'Beach Ball', key: 'ball', path: 'assets/beach/beach_ball_free_download.glb',
+              height: 0.5, x: -5.0, z: 9.2, yaw: 1.2, sink: 0.045,
+              credit: '"Beach Ball (Free Download)" (https://skfb.ly/6ENE8) by Riku_Tatsu is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).' },
+            { name: 'Volleyball Net', key: 'net', path: 'assets/beach/volleyball_net_no_texture.glb',
+              height: 2.35, x: 5.2, z: 14.0, yaw: 0.38, sink: 0.02, net: true,
+              credit: '"Volleyball net (no texture)" (https://skfb.ly/o6NWH) by damien59492 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).' },
+            { name: 'Sand Castle', key: 'castle', path: 'assets/beach/sand_castle_from_poly_by_google.glb',
+              height: 0.62, x: 2.2, z: 13.8, yaw: -0.4, sink: 0.015, castle: true,
+              credit: '"Sand castle from Poly by Google" (https://skfb.ly/6XZ6x) by IronEqual is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).' },
+            { name: 'Floaties', key: 'floaties', path: 'assets/beach/floaties.glb',
+              height: 0.19, x: -1.5, z: 21.0, yaw: 0.7, floatY: -0.055, float: true,
+              credit: '"Floaties" (https://skfb.ly/oYCup) by OPREXT is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).' },
+            { name: 'Palm Tree', key: 'palms', path: 'assets/beach/palm_tree.glb',
+              height: 8.5, x: -12.0, z: 8.0, yaw: 0.7, tiltZ: 0.03, sink: 0.05, palm: true,
+              credit: '"Realistic Palm Tree Free" (https://skfb.ly/prWT9) by Next Spring is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).' },
+            { name: 'Palm Tree', key: 'palms', path: 'assets/beach/palm_tree.glb',
+              height: 7.2, x: 16.0, z: 10.0, yaw: 2.4, tiltZ: -0.045, sink: 0.05, palm: true,
+              credit: '"Realistic Palm Tree Free" (https://skfb.ly/prWT9) by Next Spring is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).' },
+            { name: 'Palm Tree', key: 'palms', path: 'assets/beach/palm_tree.glb',
+              height: 9.4, x: -19.0, z: 15.0, yaw: 4.1, tiltZ: 0.02, sink: 0.05, palm: true,
+              credit: '"Realistic Palm Tree Free" (https://skfb.ly/prWT9) by Next Spring is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).' },
+          ];
+          // One load per unique model file; extra instances clone the
+          // template (shared geometry/materials/textures, no re-download).
+          var propTemplates = {};
+          PROP_SPECS.forEach(function (spec) {
+            var tries = 0;
+            function placeLoaded(prop) {
+                try {
+                  prop.updateMatrixWorld(true);
+                  var min = [Infinity, Infinity, Infinity];
+                  var max = [-Infinity, -Infinity, -Infinity];
+                  prop.traverse(function (o) {
+                    if (!o.isMesh || !o.geometry) return;
+                    o.castShadow = true;
+                    o.receiveShadow = true;
+                    if (spec.net) {
+                      // No texture in the source: vertex-colour the cord
+                      // light, the top tape white, the end poles dark.
+                      var geo = o.geometry;
+                      geo.computeBoundingBox();
+                      var bb = geo.boundingBox;
+                      var dims = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z];
+                      var order = [0, 1, 2].sort(function (a, b) { return dims[b] - dims[a]; });
+                      var wAxis = order[0], hAxis = order[1];
+                      var posA = geo.attributes.position;
+                      var cols = new Float32Array(posA.count * 3);
+                      var ctr = [(bb.min.x + bb.max.x) / 2, (bb.min.y + bb.max.y) / 2, (bb.min.z + bb.max.z) / 2];
+                      for (var vi = 0; vi < posA.count; vi++) {
+                        var v = [posA.getX(vi), posA.getY(vi), posA.getZ(vi)];
+                        var nw = Math.abs((v[wAxis] - ctr[wAxis]) / (dims[wAxis] / 2));
+                        var nh = (v[hAxis] - ctr[hAxis]) / (dims[hAxis] / 2);
+                        var c = nw > 0.90 ? [0.15, 0.17, 0.21]
+                          : (nh > 0.84 ? [0.98, 0.98, 0.97] : [0.86, 0.88, 0.90]);
+                        cols[vi * 3] = c[0]; cols[vi * 3 + 1] = c[1]; cols[vi * 3 + 2] = c[2];
+                      }
+                      geo.setAttribute('color', new C.BufferAttribute(cols, 3));
+                      o.material = new C.Std({ vertexColors: true, roughness: 0.85, metalness: 0.0 });
+                      o.material.envMapIntensity = 0.4;
+                    } else {
+                      var mats = Array.isArray(o.material) ? o.material : [o.material];
+                      mats.forEach(function (m) {
+                        if (!m) return;
+                        if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.35);
+                        if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.42);
+                        m.envMapIntensity = 0.55;
+                        if (spec.palm) {
+                          if (m.alphaTest > 0) { m.alphaTest = Math.max(m.alphaTest, 0.4); m.transparent = false; }
+                          m.side = 2; // DoubleSide fronds
+                        }
+                        if (spec.castle && m.color && m.color.setHex) {
+                          // Blend castle sand into the corrected
+                          // Coast Sand 02 tone (vertical faces land
+                          // near the dry-sand mean, tops brighter;
+                          // keep any saturated flag/accent as-is).
+                          var mx = Math.max(m.color.r, m.color.g, m.color.b);
+                          var mn = Math.min(m.color.r, m.color.g, m.color.b);
+                          if (mx - mn < 0.22) m.color.setHex(0x9a7d57);
+                          m.roughness = 1.0;
+                          m.envMapIntensity = 0.25;
+                        }
+                      });
+                    }
+                    o.geometry.computeBoundingBox();
+                    var b = o.geometry.boundingBox;
+                    for (var ci = 0; ci < 8; ci++) {
+                      var corner = new C.Vector3(
+                        (ci & 1) ? b.max.x : b.min.x,
+                        (ci & 2) ? b.max.y : b.min.y,
+                        (ci & 4) ? b.max.z : b.min.z);
+                      corner.applyMatrix4(o.matrixWorld);
+                      min[0] = Math.min(min[0], corner.x); max[0] = Math.max(max[0], corner.x);
+                      min[1] = Math.min(min[1], corner.y); max[1] = Math.max(max[1], corner.y);
+                      min[2] = Math.min(min[2], corner.z); max[2] = Math.max(max[2], corner.z);
+                    }
+                  });
+                  var scale = spec.height / Math.max(0.001, max[1] - min[1]);
+                  var holder = new C.Group();
+                  holder.name = spec.name;
+                  holder.userData.beachProp = true;
+                  holder.userData.credit = spec.credit;
+                  prop.scale.setScalar(scale);
+                  prop.position.set(
+                    -(min[0] + max[0]) / 2 * scale,
+                    -min[1] * scale,
+                    -(min[2] + max[2]) / 2 * scale);
+                  holder.add(prop);
+                  holder.position.set(spec.x,
+                    spec.float ? spec.floatY
+                      : beachHeightLocal(spec.x, spec.z) - (spec.sink || 0), spec.z);
+                  if (spec.float) {
+                    (state.floaters = state.floaters || []).push(
+                      { holder: holder, baseY: spec.floatY, phase: spec.x * 1.7 });
+                  }
+                  holder.rotation.y = spec.yaw || 0;
+                  if (spec.tiltZ) holder.rotation.z = spec.tiltZ;
+                  beachGroup.add(holder);
+                  propHolders.push({ key: spec.key, holder: holder });
+                  holder.visible = perf.props[spec.key] !== false;
+                  // Static casters + locked sun: one shadow refresh per
+                  // placed prop, then the map is reused every frame.
+                  var _renderer = window.__SKY_RENDERER__;
+                  if (_renderer && _renderer.shadowMap) {
+                    _renderer.shadowMap.needsUpdate = true;
+                  }
+                  if (!spec.float) {
+                    holder.traverse(function (o) {
+                      o.updateMatrix();
+                      o.matrixAutoUpdate = false;
+                    });
+                  }
+                } catch (e) { /* prop is decorative; beach stands without it */ }
+            }
+            (function attempt() {
+              var tpl = propTemplates[spec.path];
+              if (tpl && tpl.scene) { placeLoaded(tpl.scene.clone(true)); return; }
+              if (tpl && tpl.loading) {
+                if (++tries < 400) setTimeout(attempt, 250);
+                return;
+              }
+              if (!capturedLoader || !window.__skyLoadModel) {
+                if (++tries < 160) setTimeout(attempt, 250);
+                return;
+              }
+              propTemplates[spec.path] = { loading: true };
+              window.__skyLoadModel(capturedLoader, spec.path, function (gltf) {
+                propTemplates[spec.path] = { scene: gltf.scene };
+                placeLoaded(gltf.scene);
+              }, undefined, function () {
+                delete propTemplates[spec.path];
+                if (++tries < 4) setTimeout(attempt, 3000);
+              }, { optional: true });
+            })();
+          });
+
           state.built = true;
           return true;
         }
 
         // Low golden sun sitting right over the +Z ocean horizon so the sky sun disc,
-        // lighting, shadows, and blazing path-of-gold water reflection all align naturally.
+        // lighting, shadows, and the sun-glitter path on the Meadow-model water all align naturally.
         var BEACH_SUN_X = 0.06;
         var BEACH_SUN_Y = 0.20;
         var BEACH_SUN_Z = 0.978;
@@ -16071,8 +17502,8 @@
               sunTarget: sun && sun.target && sun.target.position ? { x: sun.target.position.x, y: sun.target.position.y, z: sun.target.position.z } : null,
             };
             if (scene.fog) {
-              if (scene.fog.color && scene.fog.color.setHex) scene.fog.color.setHex(0x9ab8d4);
-              if (typeof scene.fog.density === 'number') scene.fog.density = 0.0072;
+              if (scene.fog.color && scene.fog.color.setHex) scene.fog.color.setHex(0x9ab8d4); // Anthony fog update (9b3711e)
+              if (typeof scene.fog.density === 'number') scene.fog.density = 0.0072; // Anthony fog update (9b3711e)
             }
             if (skyU && skyU.uSunDir && skyU.uSunDir.value) {
               skyU.uSunDir.value.set(BEACH_SUN_X, BEACH_SUN_Y, BEACH_SUN_Z).normalize();
@@ -16143,14 +17574,32 @@
           }
         }
 
+        var animClock = 0;
+        var animLast = null;
         function animateBeach() {
           requestAnimationFrame(animateBeach);
           if (!state.built || !waterMat) return;
-          if ((window.__SKY_ACTIVE_SCENE__ || 'meadow') !== 'beach') return;
+          if ((window.__SKY_ACTIVE_SCENE__ || 'meadow') !== 'beach') {
+            animLast = null;
+            return;
+          }
           var u = waterMat.uniforms;
-          var t = (performance.now() - clockStart) * 0.001;
+          var now = performance.now();
+          if (animLast !== null && perf.anim) {
+            animClock += Math.min(0.1, (now - animLast) * 0.001);
+          }
+          animLast = now;
+          var t = animClock;
           u.uTime.value = t;
           state.time = t;
+          if (state.floaters) {
+            for (var fi = 0; fi < state.floaters.length; fi++) {
+              var fl = state.floaters[fi];
+              fl.holder.position.y = fl.baseY + Math.sin(t * 1.45 + fl.phase) * 0.035;
+              fl.holder.rotation.x = Math.sin(t * 1.1 + fl.phase) * 0.045;
+              fl.holder.rotation.z = Math.cos(t * 0.9 + fl.phase) * 0.04;
+            }
+          }
           var env = window.__SKY_ENV__;
           if (env && env.__diag) {
             var diag = env.__diag;
@@ -16424,10 +17873,13 @@
         }
 
         hookSceneApply();
+        hookWaterPasses();
+        installBeachPost();
         var bootTries = 0;
         var bootPoll = setInterval(function () {
           bootTries++;
           hookSceneApply();
+          hookWaterPasses();
           installBeachPost();
           try {
             if (!state.built && buildBeach()) {
