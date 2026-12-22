@@ -2993,7 +2993,7 @@
             id: 'beach', label: 'Beach',
             blurb: 'Coastal baseplate — dry & wet sand slope, dune terrace, shallow shoreline & plinth',
             systems: { terrain: 0, grass: 0, flora: 0, water: 0, world: 0, beach: 1 },
-            spawn: { x: -424, y: 5.5, z: 54, yaw: -0.51, pitch: -0.09 },
+            spawn: { x: -404, y: 3.1, z: -2, yaw: -3.0509, pitch: -0.0256 },
           },
           {
             // City canvas: its own 176x176m baseplate centred at
@@ -3012,10 +3012,14 @@
         ];
         var byId = {};
         SCENES.forEach(function (s) { byId[s.id] = s; });
-        var active = 'meadow';
+        var active = 'beach';
+        try {
+          var _qScene = new URLSearchParams(window.location.search).get('scene');
+          if (_qScene && byId[_qScene] && _qScene !== 'city') active = _qScene;
+        } catch (e) {}
         var savedViews = {};
         window.__SKY_ACTIVE_SCENE__ = active;
-        window.__SKY_SCENE_SYSTEMS__ = byId.meadow.systems;
+        window.__SKY_SCENE_SYSTEMS__ = byId[active].systems;
         window.__SKY_SCENES__ = SCENES.map(function (s) {
           return { id: s.id, label: s.label, blurb: s.blurb };
         });
@@ -3246,10 +3250,33 @@
           }
         });
 
-        // Optional ?scene=beach deep-link after initial boot/warmup completes
+        // Sync initial camera spawn & scene isolation to default/requested scene on boot
+        var bootSynced = false;
+        var bootSyncTries = 0;
+        var bootSyncTimer = setInterval(function () {
+          bootSyncTries++;
+          if (bootSynced || bootSyncTries > 240) { clearInterval(bootSyncTimer); return; }
+          var control = window.__SKY_CAMERA_CONTROL__;
+          var env = window.__SKY_ENV__;
+          if (control && env && env.__diag) {
+            bootSynced = true;
+            clearInterval(bootSyncTimer);
+            if (active !== 'meadow') {
+              control.setView(byId[active].spawn);
+            }
+            if (window.__SKY_SCENE_APPLY__) {
+              window.__SKY_SCENE_APPLY__(env.__diag, window.__SKY_DIAG_FLAGS__ || {});
+            }
+            var renderer = window.__SKY_RENDERER__;
+            if (renderer && renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
+            refreshUi();
+          }
+        }, 100);
+
+        // Optional ?scene=city deep-link after initial boot/warmup completes
         try {
           var initScene = new URLSearchParams(window.location.search).get('scene');
-          if (initScene && initScene !== 'meadow' && initScene !== 'city' && byId[initScene]) {
+          if (initScene === 'city') {
             var initTries = 0;
             var initTimer = setInterval(function () {
               initTries++;
@@ -3361,8 +3388,8 @@
         })();
         var PRESETS = {
           beach: [
-            { name: 'Shoreline', view: lookView(-424, 5.5, 54, -396, 0.3, 4),
-              caption: 'Shoreline — wet/dry sand slope, swash foam edge & coastal baseplate' },
+            { name: 'Shoreline', view: lookView(-404, 3.1, -2, -398, 1.4, 64),
+              caption: 'Shoreline — surging waves, sunlit golden reflection & coastal baseplate' },
             { name: 'Overview', view: lookView(-400, 74, 152, -400, -0.5, -4),
               caption: 'Overview — full 200x160m beach baseplate slab & seabed profile' },
             { name: 'Swash close', view: lookView(-412, 1.85, 24.5, -392, 0.02, 15.5),
@@ -3416,7 +3443,7 @@
         bar.appendChild(row);
         document.body.appendChild(bar);
 
-        var activeScene = 'meadow';
+        var activeScene = window.__SKY_ACTIVE_SCENE__ || 'beach';
         var presetIdx = -1;
         function blocked() {
           return !!(window.__SKY_WARMING__ || window.__SKY_BENCH_LOCK__ ||
@@ -3475,6 +3502,7 @@
           }, true);
           refreshButtons();
         }
+        if (PRESETS[activeScene]) rebuildBar(activeScene);
 
         window.addEventListener('keydown', function (event) {
           var target = event.target;
@@ -14777,7 +14805,8 @@
 
         var beachGroup = null;
         var waterMat = null;
-        var waterSideMat = null;
+        var horizonMat = null;
+        var sandMat = null;
         var beachBounce = null;
         var savedEnv = null;
         var gradeApplied = false;
@@ -14921,84 +14950,319 @@
           ctx.fillRect(0, 0, w, 6);
         }
 
-        // Seamless tileable sand albedo (quartz grain, warm patches, micro shell flecks)
-        function drawSandAlbedo(ctx, w, h) {
-          var rand = rng(7112);
-          ctx.fillStyle = '#e7d7b7';
-          ctx.fillRect(0, 0, w, h);
+        // Seamless periodic scalar value noise in [0, 1]
+        function makePeriodicNoise(gridSize, seed) {
+          var rand = rng(seed);
+          var g = new Float32Array(gridSize * gridSize);
+          for (var i = 0; i < g.length; i++) g[i] = rand();
+          return function (u, v) {
+            var x = ((u % 1) + 1) % 1 * gridSize;
+            var y = ((v % 1) + 1) % 1 * gridSize;
+            var x0 = Math.floor(x) % gridSize;
+            var y0 = Math.floor(y) % gridSize;
+            var x1 = (x0 + 1) % gridSize;
+            var y1 = (y0 + 1) % gridSize;
+            var fx = x - Math.floor(x);
+            var fy = y - Math.floor(y);
+            var sx = fx * fx * (3 - 2 * fx);
+            var sy = fy * fy * (3 - 2 * fy);
+            var a = g[y0 * gridSize + x0];
+            var b = g[y0 * gridSize + x1];
+            var c = g[y1 * gridSize + x0];
+            var d = g[y1 * gridSize + x1];
+            return lerp(lerp(a, b, sx), lerp(c, d, sx), sy);
+          };
+        }
 
-          // Broad seamless tonal drift patches (wrap across tile edges)
-          for (var i = 0; i < 65; i++) {
-            var px = rand() * w, py = rand() * h;
-            var rx = 45 + rand() * 140, ry = 22 + rand() * 68;
-            var tone = rand() < 0.5
-              ? 'rgba(206,184,144,' + (0.08 + rand() * 0.12).toFixed(2) + ')'
-              : 'rgba(247,238,218,' + (0.08 + rand() * 0.12).toFixed(2) + ')';
-            for (var ox = -w; ox <= w; ox += w) {
-              for (var oy = -h; oy <= h; oy += h) {
-                var dx = px + ox, dy = py + oy;
-                if (dx < -rx || dx > w + rx || dy < -ry || dy > h + ry) continue;
-                var g = ctx.createRadialGradient(dx, dy, 0, dx, dy, rx);
-                g.addColorStop(0, tone);
-                g.addColorStop(1, 'rgba(0,0,0,0)');
-                ctx.fillStyle = g;
-                ctx.fillRect(dx - rx, dy - ry, rx * 2, ry * 2);
-              }
+        // Seamless heightfield for coastal wind-blown sand (0..1)
+        // Drives normal, roughness, AO, and subtle ridge/trough albedo shading coherently.
+        function generateSandHeight(size) {
+          var hArr = new Float32Array(size * size);
+          var rand = rng(9207);
+          var nLow = makePeriodicNoise(8, 3011);
+          var nMid = makePeriodicNoise(16, 4027);
+          var nFine = makePeriodicNoise(32, 5051);
+          var TAU = Math.PI * 2;
+          for (var y = 0; y < size; y++) {
+            var v = y / size;
+            var vy = v * TAU;
+            for (var x = 0; x < size; x++) {
+              var u = x / size;
+              var vx = u * TAU;
+              // Organic domain warp so wind ripples stay delicate and broken up
+              var warp = (nLow(u, v) - 0.5) * 3.8 + (nMid(u, v) - 0.5) * 1.45;
+              var p1 = vy * 12.0 + Math.sin(vx * 2.0 + warp) * 1.35 + warp * 1.65;
+              // Soft asymmetric beach wind-ripple profile
+              var rMain =
+                Math.sin(p1) * 0.48 +
+                Math.sin(p1 * 2.0 - 0.55) * 0.14 +
+                Math.sin(p1 * 3.0 - 1.05) * 0.04;
+              var p2 = vy * 24.0 - Math.cos(vx * 3.0 - warp * 0.9) * 0.95;
+              var rSub = Math.sin(p2) * 0.10;
+              var macro = (nLow(u, v) - 0.5) * 0.30 + (nMid(u, v) - 0.5) * 0.16 + (nFine(u, v) - 0.5) * 0.10;
+              var grain = (rand() - 0.5) * 0.05;
+              var h = 0.5 + rMain * 0.22 + rSub * 0.12 + macro + grain;
+              hArr[y * size + x] = clamp(h, 0, 1);
             }
           }
+          return hArr;
+        }
 
-          // Subtle wind-ripple brightness bands (periodic along Y & X)
-          for (var y = 0; y < h; y += 2) {
-            var v = Math.sin((y / h) * Math.PI * 2 * 12) * 0.5 +
-              Math.sin((y / h) * Math.PI * 2 * 24 + 1.2) * 0.25;
-            if (Math.abs(v) < 0.04) continue;
-            ctx.fillStyle = v > 0
-              ? 'rgba(255,248,232,' + (v * 0.085).toFixed(3) + ')'
-              : 'rgba(176,152,114,' + (-v * 0.09).toFixed(3) + ')';
-            ctx.fillRect(0, y, w, 2);
-          }
+        function sampleHeightBilinear(hArr, size, u, v) {
+          var x = (((u % 1) + 1) % 1) * size;
+          var y = (((v % 1) + 1) % 1) * size;
+          var x0 = Math.floor(x) % size;
+          var y0 = Math.floor(y) % size;
+          var x1 = (x0 + 1) % size;
+          var y1 = (y0 + 1) % size;
+          var fx = x - Math.floor(x);
+          var fy = y - Math.floor(y);
+          var a = hArr[y0 * size + x0];
+          var b = hArr[y0 * size + x1];
+          var c = hArr[y1 * size + x0];
+          var d = hArr[y1 * size + x1];
+          return lerp(lerp(a, b, fx), lerp(c, d, fx), fy);
+        }
 
-          // Fine quartz grain + dark mineral + pale shell speckles
-          var colors = ['#d9c39b', '#efe3c8', '#c8b087', '#f7f0e0', '#b79e76', '#8d7a60'];
-          for (var j = 0; j < 42000; j++) {
-            var gx = rand() * w;
-            var gy = rand() * h;
-            var gs = 0.7 + rand() * 1.9;
-            var pick = rand();
-            var ci = pick < 0.94 ? Math.floor(rand() * 5) : 5;
-            ctx.globalAlpha = ci === 5 ? 0.42 : (0.28 + rand() * 0.42);
-            ctx.fillStyle = colors[ci];
-            ctx.fillRect(gx, gy, gs, gs);
+        // OpenGL tangent-space normal map from wrapped 3x3 Sobel filter
+        function drawHeightToNormal(ctx, w, h, hArr, hSize, strength) {
+          var img = ctx.createImageData(w, h);
+          var data = img.data;
+          function at(ix, iy) {
+            var x = ((ix % hSize) + hSize) % hSize;
+            var y = ((iy % hSize) + hSize) % hSize;
+            return hArr[y * hSize + x];
           }
-          // Tiny bright broken shell flecks
-          ctx.globalAlpha = 0.6;
-          for (var s = 0; s < 380; s++) {
-            ctx.fillStyle = rand() < 0.65 ? '#fbf6ea' : '#e6d3c2';
-            ctx.fillRect(rand() * w, rand() * h, 1.4 + rand() * 2.1, 1.0 + rand() * 1.6);
+          for (var y = 0; y < h; y++) {
+            for (var x = 0; x < w; x++) {
+              var tl = at(x - 1, y - 1), tc = at(x, y - 1), tr = at(x + 1, y - 1);
+              var ml = at(x - 1, y), mr = at(x + 1, y);
+              var bl = at(x - 1, y + 1), bc = at(x, y + 1), br = at(x + 1, y + 1);
+              var dx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * strength;
+              var dy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * strength;
+              var nx = -dx;
+              var ny = dy; // OpenGL +Y up
+              var nz = 1.0;
+              var invLen = 1.0 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+              var idx = (y * w + x) * 4;
+              data[idx] = Math.round((nx * invLen * 0.5 + 0.5) * 255);
+              data[idx + 1] = Math.round((ny * invLen * 0.5 + 0.5) * 255);
+              data[idx + 2] = Math.round((nz * invLen * 0.5 + 0.5) * 255);
+              data[idx + 3] = 255;
+            }
+          }
+          ctx.putImageData(img, 0, 0);
+        }
+
+        // Seamless sand albedo correlated with heightfield (crests sunlit ivory, troughs warm ochre)
+        function drawSandAlbedo(ctx, w, h, hArr, hSize) {
+          var rand = rng(7112);
+          var img = ctx.createImageData(w, h);
+          var data = img.data;
+          var nWarm = makePeriodicNoise(12, 6101);
+          var nTint = makePeriodicNoise(24, 6229);
+
+          for (var y = 0; y < h; y++) {
+            var v = y / h;
+            for (var x = 0; x < w; x++) {
+              var u = x / w;
+              var hv = sampleHeightBilinear(hArr, hSize, u, v);
+              var patch = (nWarm(u, v) - 0.5) * 0.16 + (nTint(u, v) - 0.5) * 0.08;
+              // Base coastal quartz sand tones (crest -> lighter ivory-gold, trough -> deeper warm sand)
+              var r = 216 + (hv - 0.5) * 34 + patch * 46;
+              var g = 197 + (hv - 0.5) * 31 + patch * 38;
+              var b = 160 + (hv - 0.5) * 26 + patch * 24;
+
+              // High-frequency quartz/feldspar/biotite grain sparkle & micro-diversity
+              var gp = rand();
+              if (gp < 0.032) {
+                // Dark hornblende / basalt mineral speck
+                var dk = 0.52 + rand() * 0.25;
+                r *= dk; g *= dk; b *= dk;
+              } else if (gp < 0.12) {
+                // Warm amber/rose quartz grain
+                r += 10 + rand() * 14;
+                g += 3 + rand() * 8;
+                b -= 4 + rand() * 6;
+              } else if (gp > 0.945) {
+                // Pale translucent silica / crushed shell grain
+                r += 18 + rand() * 18;
+                g += 17 + rand() * 16;
+                b += 16 + rand() * 18;
+              } else {
+                var jitter = (rand() - 0.5) * 18;
+                r += jitter; g += jitter * 0.94; b += jitter * 0.85;
+              }
+
+              var idx = (y * w + x) * 4;
+              data[idx] = clamp(Math.round(r), 0, 255);
+              data[idx + 1] = clamp(Math.round(g), 0, 255);
+              data[idx + 2] = clamp(Math.round(b), 0, 255);
+              data[idx + 3] = 255;
+            }
+          }
+          ctx.putImageData(img, 0, 0);
+
+          // Tiny crushed shell shards & calcium carbonate flecks
+          for (var s = 0; s < 520; s++) {
+            var sx = rand() * w;
+            var sy = rand() * h;
+            var sr = 1.0 + rand() * 2.2;
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(rand() * Math.PI);
+            ctx.globalAlpha = 0.42 + rand() * 0.42;
+            ctx.fillStyle = rand() < 0.6 ? '#faf4e8' : (rand() < 0.5 ? '#ebd6c5' : '#dfd4c6');
+            ctx.fillRect(-sr * 0.5, -sr * 0.25, sr, sr * 0.5);
+            ctx.restore();
           }
           ctx.globalAlpha = 1;
         }
 
-        // Tileable ripple bump map (linear data)
-        function drawSandBump(ctx, w, h) {
-          var rand = rng(9201);
+        // Linear roughness map: ripple crests slightly burnished (~0.76), troughs rougher (~0.97)
+        function drawSandRoughness(ctx, w, h, hArr, hSize) {
+          var rand = rng(8311);
           var img = ctx.createImageData(w, h);
           var data = img.data;
           for (var y = 0; y < h; y++) {
-            var vy = (y / h) * Math.PI * 2;
             for (var x = 0; x < w; x++) {
-              var vx = (x / w) * Math.PI * 2;
-              var ripple =
-                Math.sin(vy * 12 + Math.sin(vx * 2) * 1.15) * 0.42 +
-                Math.sin(vy * 24 + Math.cos(vx * 3 + 0.7) * 0.9) * 0.22 +
-                Math.cos(vx * 4 + vy * 6) * 0.10;
-              var grain = (rand() - 0.5) * 0.28;
-              var val = Math.max(0, Math.min(255, Math.round(128 + (ripple + grain) * 68)));
+              var hv = hArr[y * hSize + x];
+              // Glinty silica grains slightly lower roughness locally
+              var glint = rand() > 0.985 ? -0.34 : 0.0;
+              var rough = clamp(0.95 - (hv - 0.35) * 0.22 + (rand() - 0.5) * 0.08 + glint, 0.48, 0.99);
+              var val = Math.round(rough * 255);
               var idx = (y * w + x) * 4;
               data[idx] = val;
               data[idx + 1] = val;
               data[idx + 2] = val;
               data[idx + 3] = 255;
+            }
+          }
+          ctx.putImageData(img, 0, 0);
+        }
+
+        // Linear micro-AO map: subtle crevice occlusion in wind-ripple troughs
+        function drawSandAO(ctx, w, h, hArr, hSize) {
+          var img = ctx.createImageData(w, h);
+          var data = img.data;
+          for (var y = 0; y < h; y++) {
+            for (var x = 0; x < w; x++) {
+              var hv = hArr[y * hSize + x];
+              var ao = clamp(0.68 + smoothstep(0.18, 0.85, hv) * 0.32, 0.65, 1.0);
+              var val = Math.round(ao * 255);
+              var idx = (y * w + x) * 4;
+              data[idx] = val;
+              data[idx + 1] = val;
+              data[idx + 2] = val;
+              data[idx + 3] = 255;
+            }
+          }
+          ctx.putImageData(img, 0, 0);
+        }
+
+        // Isotropic multi-directional periodic capillary & chop tangent-space normal map.
+        // Uses 64 stratified-angle integer wave packets so there is zero horizontal banding or tiling stripe.
+        function drawWaterNormal(ctx, size) {
+          var rand = rng(5521);
+          var waveCount = 64;
+          var waves = [];
+          var TAU = Math.PI * 2;
+          for (var k = 0; k < waveCount; k++) {
+            // Stratified angles around 360 deg prevent directional bias/corduroy stripes
+            var angle = (k / waveCount) * TAU + (rand() - 0.5) * 0.38;
+            var band = k % 3;
+            var radius = band === 0 ? (2.2 + rand() * 3.8) : (band === 1 ? (6.0 + rand() * 7.5) : (13.5 + rand() * 14.0));
+            var kx = Math.round(Math.cos(angle) * radius);
+            var ky = Math.round(Math.sin(angle) * radius);
+            if (kx === 0 && ky === 0) kx = 2;
+            var freq = Math.sqrt(kx * kx + ky * ky);
+            var amp = (band === 0 ? 0.92 : (band === 1 ? 0.48 : 0.24)) / Math.pow(freq, 0.72);
+            waves.push({ kx: kx, ky: ky, amp: amp, phase: rand() * TAU });
+          }
+          var hArr = new Float32Array(size * size);
+          for (var y = 0; y < size; y++) {
+            var v = (y / size) * TAU;
+            for (var x = 0; x < size; x++) {
+              var u = (x / size) * TAU;
+              var sum = 0;
+              for (var i = 0; i < waveCount; i++) {
+                var wv = waves[i];
+                var s = Math.sin(wv.kx * u + wv.ky * v + wv.phase);
+                // Slight trochoidal sharpening for crisp sunlit water facets
+                sum += wv.amp * (s + 0.16 * s * s);
+              }
+              hArr[y * size + x] = sum;
+            }
+          }
+          var lo = Infinity, hi = -Infinity;
+          for (var idx = 0; idx < hArr.length; idx++) {
+            if (hArr[idx] < lo) lo = hArr[idx];
+            if (hArr[idx] > hi) hi = hArr[idx];
+          }
+          var invSpan = 1 / Math.max(0.0001, hi - lo);
+          for (var idx2 = 0; idx2 < hArr.length; idx2++) {
+            hArr[idx2] = (hArr[idx2] - lo) * invSpan;
+          }
+          drawHeightToNormal(ctx, size, size, hArr, size, 2.15);
+        }
+
+        // Seamless organic aerated sea-foam map (multi-scale billowy froth + delicate broken wispy lace)
+        function drawFoamTex(ctx, size) {
+          var n1 = makePeriodicNoise(8, 3313);
+          var n2 = makePeriodicNoise(16, 4421);
+          var n3 = makePeriodicNoise(32, 5569);
+          var n4 = makePeriodicNoise(64, 6703);
+          var cells = 28;
+          var rand = rng(7741);
+          var ptsX = new Float32Array(cells * cells);
+          var ptsY = new Float32Array(cells * cells);
+          for (var cy = 0; cy < cells; cy++) {
+            for (var cx = 0; cx < cells; cx++) {
+              ptsX[cy * cells + cx] = cx + 0.1 + rand() * 0.8;
+              ptsY[cy * cells + cx] = cy + 0.1 + rand() * 0.8;
+            }
+          }
+          function worleyEdge(u, v, n, pxArr, pyArr) {
+            var gx = u * n;
+            var gy = v * n;
+            var ix = Math.floor(gx);
+            var iy = Math.floor(gy);
+            var d1 = 99, d2 = 99;
+            for (var oy = -1; oy <= 1; oy++) {
+              var yy = ((iy + oy) % n + n) % n;
+              for (var ox = -1; ox <= 1; ox++) {
+                var xx = ((ix + ox) % n + n) % n;
+                var idx = yy * n + xx;
+                var dx = (ix + ox + (pxArr[idx] - xx)) - gx;
+                var dy = (iy + oy + (pyArr[idx] - yy)) - gy;
+                var d = Math.sqrt(dx * dx + dy * dy);
+                if (d < d1) { d2 = d1; d1 = d; }
+                else if (d < d2) { d2 = d; }
+              }
+            }
+            return d2 - d1;
+          }
+          var img = ctx.createImageData(size, size);
+          var data = img.data;
+          for (var y = 0; y < size; y++) {
+            var v = y / size;
+            for (var x = 0; x < size; x++) {
+              var u = x / size;
+              var wu = u + (n1(u, v) - 0.5) * 0.08;
+              var wv = v + (n2(u, v) - 0.5) * 0.08;
+              var billow = n1(wu, wv) * 0.44 + n2(wu, wv) * 0.30 + n3(u, v) * 0.16 + n4(u, v) * 0.10;
+              var fineEdge = worleyEdge(wu, wv, cells, ptsX, ptsY);
+              // Thin broken wispy bubble filaments — NOT a thick uniform honeycomb net
+              var wisps = (1.0 - smoothstep(0.0, 0.11, fineEdge)) * smoothstep(0.42, 0.72, billow);
+              var core = smoothstep(0.48, 0.80, billow);
+              var speckle = smoothstep(0.60, 0.88, n4(u, v)) * smoothstep(0.32, 0.65, billow);
+              var froth = clamp(core * 0.76 + wisps * 0.52 + speckle * 0.32, 0, 1);
+              var val = Math.round(froth * 255);
+              var out = (y * size + x) * 4;
+              data[out] = val;
+              data[out + 1] = val;
+              data[out + 2] = val;
+              data[out + 3] = 255;
             }
           }
           ctx.putImageData(img, 0, 0);
@@ -15027,41 +15291,6 @@
             var a = j * 2, b = a + 1, c = a + 2, d = a + 3;
             indices.push(a, b, c, b, d, c);
           }
-          var geo = new BufferGeometry();
-          geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-          geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-          geo.setIndex(indices);
-          geo.computeVertexNormals();
-          return geo;
-        }
-
-        // Build translucent water cutaway edge walls along left, right, and front edges where seabed < WATER_Y
-        function buildWaterSkirtGeo(BufferGeometry, BufferAttribute) {
-          var pos = [];
-          var uv = [];
-          var indices = [];
-          var vCount = 0;
-          function addEdge(lx0, lz0, lx1, lz1, segs) {
-            var startV = vCount;
-            for (var i = 0; i <= segs; i++) {
-              var t = i / segs;
-              var lx = lerp(lx0, lx1, t);
-              var lz = lerp(lz0, lz1, t);
-              var botY = Math.min(WATER_Y, beachHeightLocal(lx, lz));
-              pos.push(lx, WATER_Y, lz);
-              uv.push(t, 1);
-              pos.push(lx, botY, lz);
-              uv.push(t, 0);
-              vCount += 2;
-            }
-            for (var j = 0; j < segs; j++) {
-              var a = startV + j * 2, b = a + 1, c = a + 2, d = a + 3;
-              indices.push(a, b, c, b, d, c);
-            }
-          }
-          addEdge(-HALF_W, HALF_D, HALF_W, HALF_D, 80); // front (+z)
-          addEdge(-HALF_W, -HALF_D, -HALF_W, HALF_D, 64); // left (-x)
-          addEdge(HALF_W, HALF_D, HALF_W, -HALF_D, 64); // right (+x)
           var geo = new BufferGeometry();
           geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
           geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
@@ -15157,25 +15386,60 @@
           scene.add(beachGroup);
           state.group = beachGroup;
 
-          // ---- Procedural PBR textures ----
-          var sandTex = makeCanvasTex(C.CanvasTexture, 1024, 1024, C.colorSpace, 12, 10, maxAniso, drawSandAlbedo);
-          var sandBump = makeCanvasTex(C.CanvasTexture, 512, 512, null, 12, 10, maxAniso, drawSandBump);
+          // ---- Procedural PBR textures (coherent heightfield drives normal, roughness, AO, albedo) ----
+          var sandHSize = 512;
+          var sandHeightField = generateSandHeight(sandHSize);
+          var sandTex = makeCanvasTex(C.CanvasTexture, 1024, 1024, C.colorSpace, 26, 20, maxAniso, function (ctx, w, h) {
+            drawSandAlbedo(ctx, w, h, sandHeightField, sandHSize);
+          });
+          var sandNormal = makeCanvasTex(C.CanvasTexture, sandHSize, sandHSize, null, 26, 20, maxAniso, function (ctx, w, h) {
+            drawHeightToNormal(ctx, w, h, sandHeightField, sandHSize, 0.44);
+          });
+          var sandRough = makeCanvasTex(C.CanvasTexture, sandHSize, sandHSize, null, 26, 20, maxAniso, function (ctx, w, h) {
+            drawSandRoughness(ctx, w, h, sandHeightField, sandHSize);
+          });
+          var sandAO = makeCanvasTex(C.CanvasTexture, sandHSize, sandHSize, null, 26, 20, maxAniso, function (ctx, w, h) {
+            drawSandAO(ctx, w, h, sandHeightField, sandHSize);
+          });
+          if (sandAO.channel !== undefined) sandAO.channel = 0;
+
+          var waterNormalTex = makeCanvasTex(C.CanvasTexture, 512, 512, null, 1, 1, maxAniso, function (ctx, w) {
+            drawWaterNormal(ctx, w);
+          });
+          var foamTex = makeCanvasTex(C.CanvasTexture, 512, 512, null, 1, 1, maxAniso, function (ctx, w) {
+            drawFoamTex(ctx, w);
+          });
           var plinthTex = makeCanvasTex(C.CanvasTexture, 512, 256, C.colorSpace, 1, 1, maxAniso, drawPlinthSide);
+
+          // Shared animated uniforms locked across sand wet-swash, caustics, water, and horizon ocean
+          var sunDir = env.__diag.sun.position.clone().normalize();
+          var sharedTime = { value: 0 };
+          var sharedSunDir = { value: sunDir };
+          var sharedSkyTex = { value: waterNormalTex }; // safe non-null dummy until skyComposite binds
+          var sharedHasSkyTex = { value: 0.0 };
+          var sharedDrift = { value: new C.Vector3(0, 0, 0) };
+          var sharedCamDelta = { value: new C.Vector3(0, 0, 0) };
+          var sharedElevRange = { value: { x: -0.05, y: 1.57 } };
+          var sharedFogColor = { value: new C.Color(0x799fcc) };
+          var sharedFogDensity = { value: 0.0022 };
 
           // ---- Sculpted coastal sand terrain ----
           var segX = 160, segZ = 128;
           var sandGeo = new C.Plane(BEACH_W, BEACH_D, segX, segZ);
           sandGeo.rotateX(-Math.PI / 2);
+          if (sandAO.channel === undefined && sandGeo.attributes.uv) {
+            sandGeo.setAttribute('uv1', sandGeo.attributes.uv);
+          }
           var posAttr = sandGeo.attributes.position;
           var vCount = posAttr.count;
           var colArr = new Float32Array(vCount * 3);
           var colTmp = new C.Color();
-          var colDryHigh = new C.Color(0xf0e2c3);
-          var colDryMid = new C.Color(0xe6d2ad);
-          var colDamp = new C.Color(0xb89b72);
-          var colWet = new C.Color(0x8a704f);
-          var colBed = new C.Color(0x9fb0a4);
-          var colDeepBed = new C.Color(0x64838a);
+          var colDryHigh = new C.Color(0xf6ecd8);
+          var colDryMid = new C.Color(0xede0c2);
+          var colDamp = new C.Color(0xc2a77f);
+          var colWet = new C.Color(0x9a7d56);
+          var colBed = new C.Color(0xc8d6c7);
+          var colDeepBed = new C.Color(0x6e8d8f);
 
           for (var i = 0; i < vCount; i++) {
             var lx = posAttr.getX(i);
@@ -15190,13 +15454,13 @@
               colTmp.copy(colDryMid).lerp(colDryHigh, smoothstep(1.35, 2.45, h));
             } else if (h > 0.36) {
               colTmp.copy(colDamp).lerp(colDryMid, smoothstep(0.36, 1.05, h));
-            } else if (h >= -0.08) {
-              colTmp.copy(colWet).lerp(colDamp, smoothstep(-0.08, 0.36, h));
+            } else if (h >= -0.06) {
+              colTmp.copy(colWet).lerp(colDamp, smoothstep(-0.06, 0.36, h));
             } else {
-              colTmp.copy(colBed).lerp(colDeepBed, smoothstep(-0.20, -1.70, h));
+              colTmp.copy(colBed).lerp(colDeepBed, smoothstep(-0.18, -1.70, h));
             }
-            // Subtle high-water mark band slightly landward of the mean tide
-            var tideMark = Math.exp(-Math.pow((dz + 4.8) / 1.9, 2)) * 0.14;
+            // Subtle high-water strandline band landward of the mean tide
+            var tideMark = Math.exp(-Math.pow((dz + 5.1) / 1.85, 2)) * 0.16;
             if (tideMark > 0.001) {
               colTmp.lerp(colWet, tideMark);
             }
@@ -15208,33 +15472,146 @@
           sandGeo.setAttribute('color', new C.BufferAttribute(colArr, 3));
           sandGeo.computeVertexNormals();
 
-          var sandMat = new C.Std({
+          sandMat = new C.Std({
             map: sandTex,
-            bumpMap: sandBump,
-            bumpScale: 0.06,
+            normalMap: sandNormal,
+            roughnessMap: sandRough,
+            aoMap: sandAO,
+            aoMapIntensity: 0.36,
             vertexColors: true,
-            roughness: 0.94,
+            roughness: 1.0, // roughnessMap supplies 0.48..0.99
             metalness: 0.0,
           });
-          sandMat.envMapIntensity = 0.42;
-          // Wet-sand sheen right along the intertidal swash band (world y: -0.05..+0.42)
+          if (sandMat.normalScale && sandMat.normalScale.set) {
+            sandMat.normalScale.set(0.46, 0.46);
+          }
+          sandMat.envMapIntensity = 0.52;
+
+          // Physical wet-sand porous darkening, animated swash water film,
+          // dry quartz sparkle glints, dual-octave anti-tiling, and underwater caustics.
           sandMat.onBeforeCompile = function (shader) {
+            shader.uniforms.uBeachTime = sharedTime;
+            shader.uniforms.uBeachSunDir = sharedSunDir;
+            shader.uniforms.uBeachFogColor = sharedFogColor;
+
             shader.vertexShader =
               'varying vec3 vBeachWPos;\n' +
+              'varying vec3 vBeachNormalW;\n' +
               shader.vertexShader.replace(
                 '#include <worldpos_vertex>',
-                '#include <worldpos_vertex>\nvBeachWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+                '#include <worldpos_vertex>\n' +
+                'vBeachWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n' +
+                'vBeachNormalW = normalize(mat3(modelMatrix) * objectNormal);'
               );
+
             shader.fragmentShader =
+              'uniform float uBeachTime;\n' +
+              'uniform vec3 uBeachSunDir;\n' +
+              'uniform vec3 uBeachFogColor;\n' +
               'varying vec3 vBeachWPos;\n' +
-              shader.fragmentShader.replace(
-                '#include <roughnessmap_fragment>',
-                '#include <roughnessmap_fragment>\n' +
-                'float _bWet = 1.0 - smoothstep(-0.04, 0.46, vBeachWPos.y);\n' +
-                'roughnessFactor = mix(roughnessFactor, 0.19, _bWet * 0.88);'
-              );
+              'varying vec3 vBeachNormalW;\n' +
+              'float _bHash(vec2 p) {\n' +
+              '  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);\n' +
+              '}\n' +
+              'float _bNoise(vec2 p) {\n' +
+              '  vec2 i = floor(p); vec2 f = fract(p);\n' +
+              '  vec2 u = f * f * (3.0 - 2.0 * f);\n' +
+              '  return mix(mix(_bHash(i), _bHash(i + vec2(1.0, 0.0)), u.x),\n' +
+              '             mix(_bHash(i + vec2(0.0, 1.0)), _bHash(i + vec2(1.0, 1.0)), u.x), u.y);\n' +
+              '}\n' +
+              'float _bCaustic(vec2 p, float t) {\n' +
+              '  vec2 p1 = p * 0.85 + vec2(t * 0.24, -t * 0.16);\n' +
+              '  vec2 p2 = p * 1.18 + vec2(-t * 0.19, t * 0.27);\n' +
+              '  float a = abs(sin(p1.x + sin(p1.y * 1.3 + t * 0.5) * 0.85) + cos(p1.y + sin(p1.x * 1.1 - t * 0.4) * 0.75));\n' +
+              '  float b = abs(sin(p2.x - cos(p2.y * 1.2 - t * 0.45) * 0.80) + cos(p2.y + cos(p2.x * 1.4 + t * 0.35) * 0.75));\n' +
+              '  float ca = pow(clamp(1.0 - a * 0.55, 0.0, 1.0), 4.0);\n' +
+              '  float cb = pow(clamp(1.0 - b * 0.55, 0.0, 1.0), 4.0);\n' +
+              '  return clamp((ca + cb) * 0.65 + ca * cb * 0.8, 0.0, 1.0);\n' +
+              '}\n' +
+              shader.fragmentShader
+                .replace(
+                  '#include <color_fragment>',
+                  '#include <color_fragment>\n' +
+                  'float _bSwash = sin(vBeachWPos.x * 0.08 - uBeachTime * 1.15) * 0.048 + sin(vBeachWPos.x * 0.19 + uBeachTime * 1.55) * 0.022 + sin(uBeachTime * 1.45) * 0.072;\n' +
+                  'float _bH = vBeachWPos.y - _bSwash;\n' +
+                  'float _bWet = 1.0 - smoothstep(-0.04, 0.56, _bH);\n' +
+                  'float _bFilm = 1.0 - smoothstep(-0.02, 0.22, _bH);\n' +
+                  '// Multi-octave low-frequency world breakup eliminates repeating tile cues\n' +
+                  'float _bMacro = _bNoise(vBeachWPos.xz * 0.045) * 0.6 + _bNoise(vBeachWPos.xz * 0.14 + 3.7) * 0.4;\n' +
+                  'diffuseColor.rgb *= mix(0.90, 1.08, _bMacro);\n' +
+                  '// Porous wet-sand internal reflection darkening + slight bronze saturation boost\n' +
+                  'vec3 _bDarkWet = pow(max(diffuseColor.rgb, vec3(0.001)), vec3(1.18)) * vec3(0.76, 0.72, 0.67);\n' +
+                  'diffuseColor.rgb = mix(diffuseColor.rgb, _bDarkWet, _bWet * 0.56 * smoothstep(-0.35, 0.02, vBeachWPos.y));\n'
+                )
+                .replace(
+                  '#include <normal_fragment_maps>',
+                  '#include <normal_fragment_maps>\n' +
+                  '// Thin water film fills fine dry ripples near the swash line for mirror-smooth wet sand\n' +
+                  'float _bSwashN = sin(vBeachWPos.x * 0.08 - uBeachTime * 1.15) * 0.048 + sin(vBeachWPos.x * 0.19 + uBeachTime * 1.55) * 0.022 + sin(uBeachTime * 1.45) * 0.072;\n' +
+                  'float _bFilmN = 1.0 - smoothstep(-0.02, 0.26, vBeachWPos.y - _bSwashN);\n' +
+                  'normal = normalize(mix(normal, nonPerturbedNormal, _bFilmN * 0.76));\n'
+                )
+                .replace(
+                  '#include <roughnessmap_fragment>',
+                  '#include <roughnessmap_fragment>\n' +
+                  'float _bSwashR = sin(vBeachWPos.x * 0.08 - uBeachTime * 1.15) * 0.048 + sin(vBeachWPos.x * 0.19 + uBeachTime * 1.55) * 0.022 + sin(uBeachTime * 1.45) * 0.072;\n' +
+                  'float _bHR = vBeachWPos.y - _bSwashR;\n' +
+                  'float _bDampR = 1.0 - smoothstep(0.08, 0.68, _bHR);\n' +
+                  'float _bFilmR = 1.0 - smoothstep(-0.03, 0.20, _bHR);\n' +
+                  'roughnessFactor = mix(roughnessFactor, 0.44, _bDampR * 0.72);\n' +
+                  'roughnessFactor = mix(roughnessFactor, 0.11, _bFilmR * 0.88);\n'
+                )
+                .replace(
+                  '#include <emissivemap_fragment>',
+                  '#include <emissivemap_fragment>\n' +
+                  '// Animated sunlit underwater caustic network across the shallow sandy seabed\n' +
+                  'float _bDepth = -vBeachWPos.y;\n' +
+                  'if (_bDepth > 0.02 && _bDepth < 2.2) {\n' +
+                  '  float _bDistC = length(cameraPosition - vBeachWPos);\n' +
+                  '  if (_bDistC < 64.0) {\n' +
+                  '    float _bCFade = (1.0 - smoothstep(18.0, 64.0, _bDistC)) * smoothstep(0.02, 0.24, _bDepth) * (1.0 - smoothstep(1.15, 2.2, _bDepth));\n' +
+                  '    float _bNdotS = max(dot(vBeachNormalW, normalize(uBeachSunDir)), 0.0);\n' +
+                  '    float _cG = _bCaustic(vBeachWPos.xz, uBeachTime);\n' +
+                  '    float _cB = _bCaustic(vBeachWPos.xz - vec2(0.045, 0.02), uBeachTime);\n' +
+                  '    totalEmissiveRadiance += vec3(_cG * 0.92, (_cG + _cB) * 0.56, _cB * 1.12) * _bCFade * _bNdotS * 0.28;\n' +
+                  '  }\n' +
+                  '}\n'
+                )
+                .replace(
+                  '#include <opaque_fragment>',
+                  '{\n' +
+                  '  float _bDist = length(cameraPosition - vBeachWPos);\n' +
+                  '  vec3 _bV = normalize(cameraPosition - vBeachWPos);\n' +
+                  '  vec3 _bL = normalize(uBeachSunDir);\n' +
+                  '  vec3 _bH = normalize(_bV + _bL);\n' +
+                  '  vec3 _bNw = normalize(vBeachNormalW);\n' +
+                  '  float _bSwashS = sin(vBeachWPos.x * 0.08 - uBeachTime * 1.15) * 0.048 + sin(vBeachWPos.x * 0.19 + uBeachTime * 1.55) * 0.022 + sin(uBeachTime * 1.45) * 0.072;\n' +
+                  '  float _bFilmS = (1.0 - smoothstep(-0.02, 0.24, vBeachWPos.y - _bSwashS)) * smoothstep(-0.12, 0.01, vBeachWPos.y);\n' +
+                  '  // Subtle wet thin-film Fresnel sky sheen so the sparkling ocean leads the eye\n' +
+                  '  if (_bFilmS > 0.005) {\n' +
+                  '    float _bFres = 0.02 + 0.98 * pow(1.0 - max(dot(_bNw, _bV), 0.0), 4.5);\n' +
+                  '    vec3 _bSkyCol = mix(uBeachFogColor, vec3(0.06, 0.18, 0.42), clamp(reflect(-_bV, _bNw).y * 1.6, 0.0, 1.0));\n' +
+                  '    float _bSpecW = pow(max(dot(_bNw, _bH), 0.0), 220.0);\n' +
+                  '    outgoingLight = mix(outgoingLight, _bSkyCol * 1.02, _bFres * _bFilmS * 0.36);\n' +
+                  '    outgoingLight += vec3(1.0, 0.95, 0.84) * _bSpecW * _bFilmS * 0.38;\n' +
+                  '  }\n' +
+                  '  // Sparse sun-glint micro quartz sparkles on sunlit dry sand (distance-faded to prevent aliasing)\n' +
+                  '  float _bDry = smoothstep(0.32, 0.82, vBeachWPos.y);\n' +
+                  '  float _bSpFade = (1.0 - smoothstep(8.0, 34.0, _bDist)) * _bDry;\n' +
+                  '  if (_bSpFade > 0.01) {\n' +
+                  '    vec2 _spCell = floor(vBeachWPos.xz * 26.0);\n' +
+                  '    float _spR = _bHash(_spCell);\n' +
+                  '    if (_spR > 0.925) {\n' +
+                  '      vec3 _spN = normalize(_bNw + vec3((_bHash(_spCell + 1.3) - 0.5) * 0.55, 0.0, (_bHash(_spCell + 2.7) - 0.5) * 0.55));\n' +
+                  '      float _spG = pow(max(dot(_spN, _bH), 0.0), 96.0);\n' +
+                  '      outgoingLight += vec3(1.0, 0.97, 0.88) * _spG * _bSpFade * 0.85;\n' +
+                  '    }\n' +
+                  '  }\n' +
+                  '}\n' +
+                  '#include <opaque_fragment>'
+                );
           };
-          sandMat.customProgramCacheKey = function () { return 'sky-beach-sand-wet-v1'; };
+          sandMat.customProgramCacheKey = function () { return 'sky-beach-sand-pbr-v3'; };
 
           var sandMesh = new C.Mesh(sandGeo, sandMat);
           sandMesh.name = 'BeachSandTerrain';
@@ -15280,9 +15657,8 @@
           backRim.userData.nonPickable = true;
           beachGroup.add(backRim);
 
-          // ---- Subtle animated translucent coastal shoreline water plane ----
-          // Single lightweight shader pass with depth fade + soft animated swash foam.
-          var waterGeo = new C.Plane(BEACH_W, BEACH_D, 128, 96);
+          // ---- Optical PBR coastal shoreline water (Gerstner waves + isotropic animated normals + Beer-Lambert + SSS + sky/cloud reflections + organic surf foam + path-of-gold sun cast) ----
+          var waterGeo = new C.Plane(BEACH_W, BEACH_D, 144, 96);
           waterGeo.rotateX(-Math.PI / 2);
           var wPos = waterGeo.attributes.position;
           var depthArr = new Float32Array(wPos.count);
@@ -15293,84 +15669,269 @@
           }
           waterGeo.setAttribute('aDepth', new C.BufferAttribute(depthArr, 1));
 
-          var sunDir = env.__diag.sun.position.clone().normalize();
+          // Shared GLSL helpers so BeachShallowWater and BeachHorizonOcean are 100% pixel-identical across the transition
+          var waterCommonGLSL = [
+            'uniform float uTime;',
+            'uniform vec3 uSunDir;',
+            'uniform vec3 uDeep;',
+            'uniform vec3 uSky;',
+            'uniform vec3 uFogColor;',
+            'uniform float uFogDensity;',
+            'uniform sampler2D uWaterNormal;',
+            'uniform sampler2D uSkyTexA;',
+            'uniform float uHasSkyTex;',
+            'uniform vec3 uDrift;',
+            'uniform vec3 uCamDelta;',
+            'uniform vec2 uElevRange;',
+            'vec3 sampleDualWaterNormal(vec2 wpXZ, float dist, float t, float strength, float allowFine) {',
+            '  float nFade = 1.0 - smoothstep(140.0, 460.0, dist) * 0.45;',
+            '  if (nFade < 0.05) return vec3(0.0, 1.0, 0.0);',
+            '  // 3 rotated non-harmonic layers drifting in lively cross-chop directions (zero stripes/tiling)',
+            '  vec2 uv1 = wpXZ * 0.037 + vec2(t * 0.068, -t * 0.215);',
+            '  vec2 uv2 = mat2(0.799, -0.602, 0.602, 0.799) * wpXZ * 0.081 + vec2(-t * 0.145, -t * 0.128);',
+            '  vec2 n1 = texture2D(uWaterNormal, uv1).rg * 2.0 - 1.0;',
+            '  vec2 n2 = texture2D(uWaterNormal, uv2).rg * 2.0 - 1.0;',
+            '  vec2 slope = (n1 * 0.56 + n2 * 0.44) * nFade;',
+            '  // Broad traveling analytic swell modulation so distant water visibly rolls forward',
+            '  float sPh1 = wpXZ.y * 0.34 + wpXZ.x * 0.07 + t * 2.35;',
+            '  float sPh2 = wpXZ.y * 0.58 - wpXZ.x * 0.21 + t * 3.10;',
+            '  slope.y += (cos(sPh1) * 0.14 + cos(sPh2) * 0.08) * nFade;',
+            '  slope.x += (cos(sPh1) * 0.03 - cos(sPh2) * 0.03) * nFade;',
+            '  if (allowFine > 0.5 && dist < 110.0) {',
+            '    float fineFade = 1.0 - smoothstep(18.0, 110.0, dist);',
+            '    vec2 uv3 = mat2(0.588, 0.809, -0.809, 0.588) * wpXZ * 0.195 + vec2(t * 0.185, -t * 0.245);',
+            '    vec2 n3 = texture2D(uWaterNormal, uv3).rg * 2.0 - 1.0;',
+            '    slope += n3 * 0.46 * fineFade;',
+            '  }',
+            '  return normalize(vec3(-slope.x * strength, 1.0, -slope.y * strength));',
+            '}',
+            'vec3 horizonMistAt(vec3 dir, vec3 sunD) {',
+            '  float sunDot = clamp(dot(dir, sunD), -1.0, 1.0);',
+            '  float posSunDot = max(sunDot, 0.0);',
+            '  float antiSun = clamp(-sunDot, 0.0, 1.0);',
+            '  vec3 h = mix(uFogColor, vec3(0.76, 0.68, 0.52), pow(posSunDot, 4.0) * 0.58);',
+            '  h = mix(h, vec3(0.085, 0.205, 0.435), antiSun * antiSun * 0.42);',
+            '  return h;',
+            '}',
+            'vec3 sampleSkyRefl(vec3 rDir, vec3 sunD, float cloudWeight) {',
+            '  vec3 dir = normalize(vec3(rDir.x, max(rDir.y, 0.002), rDir.z));',
+            '  float up = dir.y;',
+            '  float sunDot = clamp(dot(dir, sunD), -1.0, 1.0);',
+            '  float posSunDot = max(sunDot, 0.0);',
+            '  float antiSun = clamp(-sunDot, 0.0, 1.0);',
+            '  float horizonBand = exp(-up * 6.5);',
+            '  vec3 hCol = mix(uFogColor, vec3(0.82, 0.72, 0.54), pow(posSunDot, 4.0) * horizonBand * 0.62);',
+            '  hCol = mix(hCol, vec3(0.085, 0.205, 0.435), antiSun * antiSun * 0.45);',
+            '  vec3 sc = mix(hCol, vec3(0.068, 0.205, 0.465), smoothstep(0.0, 0.11, up));',
+            '  sc = mix(sc, vec3(0.036, 0.145, 0.365), smoothstep(0.08, 0.36, up));',
+            '  sc = mix(sc, vec3(0.022, 0.095, 0.275), smoothstep(0.32, 0.85, up));',
+            '  // Solar Mie sky halo reflected crisply across wave faces',
+            '  sc += vec3(1.0, 0.88, 0.64) * pow(posSunDot, 10.0) * 0.42;',
+            '  sc += vec3(1.0, 0.96, 0.84) * pow(posSunDot, 96.0) * 1.15;',
+            '  sc = mix(sc, sc * vec3(0.86, 0.95, 1.08), antiSun * antiSun * 0.34);',
+            '  if (uHasSkyTex > 0.5 && cloudWeight > 0.04) {',
+            '    float tShell = 7.4 / max(up, 0.055);',
+            '    vec3 shellP = dir * tShell;',
+            '    vec3 sdir = normalize(shellP + uCamDelta - uDrift);',
+            '    float az = atan(sdir.x, -sdir.z);',
+            '    vec2 domeUv = vec2(',
+            '      az / 6.28318531 + 0.5,',
+            '      clamp((asin(clamp(sdir.y, -1.0, 1.0)) - uElevRange.x) / max(0.001, uElevRange.y - uElevRange.x), 0.001, 0.999)',
+            '    );',
+            '    vec4 cache = texture2D(uSkyTexA, domeUv);',
+            '    float cFade = smoothstep(0.0, 0.045, up) * cloudWeight;',
+            '    float trans = mix(1.0, clamp(cache.a, 0.0, 1.0), cFade);',
+            '    sc = sc * trans + cache.rgb * cFade * 1.25;',
+            '  }',
+            '  return sc;',
+            '}',
+            'float ggxSpec(vec3 N, vec3 V, vec3 L, float rough) {',
+            '  vec3 H = normalize(L + V);',
+            '  float ndh = max(dot(N, H), 0.0);',
+            '  float a = rough * rough;',
+            '  float a2 = a * a;',
+            '  float denom = ndh * ndh * (a2 - 1.0) + 1.0;',
+            '  float D = a2 / (3.14159265 * denom * denom + 0.0001);',
+            '  return D * 0.045;',
+            '}',
+            'vec3 sampleSunCast(vec2 wpXZ, vec3 hDir, vec3 N, vec3 V, vec3 L, float dist, float t) {',
+            '  vec3 sunXZ = normalize(vec3(L.x, 0.0001, L.z));',
+            '  float align = max(dot(hDir, sunXZ), 0.0);',
+            '  vec3 warmGold = vec3(1.0, 0.90, 0.64);',
+            '  vec3 hotWhite = vec3(1.0, 0.98, 0.90);',
+            '  // Broad subtle crest sparkle across the sunlit ocean so ripples never look dead',
+            '  float ambientGlint = pow(max(dot(N, normalize(L + V)), 0.0), 64.0) * 0.35;',
+            '  if (align < 0.42) return hotWhite * ambientGlint;',
+            '  float farT = smoothstep(20.0, 280.0, dist);',
+            '  float conePow = mix(22.0, 5.2, farT);',
+            '  float cone = pow(align, conePow);',
+            '  // Fast-dancing high-contrast choppy facet reads => separated crisp golden diamonds',
+            '  vec2 gUv1 = wpXZ * mix(0.24, 0.092, farT) + vec2(t * 0.21, -t * 0.36);',
+            '  vec2 gUv2 = mat2(0.755, -0.656, 0.656, 0.755) * wpXZ * mix(0.35, 0.145, farT) + vec2(-t * 0.29, -t * 0.19);',
+            '  vec2 gn1 = texture2D(uWaterNormal, gUv1).rg * 2.0 - 1.0;',
+            '  vec2 gn2 = texture2D(uWaterNormal, gUv2).rg * 2.0 - 1.0;',
+            '  vec2 gSlope = (gn1 + gn2) * 1.12;',
+            '  vec3 chopN = normalize(vec3(N.x - gSlope.x * 0.85, 1.0, N.z - gSlope.y * 0.85));',
+            '  vec3 H = normalize(L + V);',
+            '  float ndh = max(dot(chopN, H), 0.0);',
+            '  // Crisp separated bright diamond/oval solar flecks matching path-of-gold reference',
+            '  float glintRaw = smoothstep(mix(0.942, 0.912, farT), 0.992, ndh);',
+            '  float glintPeak = pow(ndh, 160.0);',
+            '  float sparkCol = (glintRaw * 3.8 + glintPeak * 3.2) * cone;',
+            '  float ribbon = ggxSpec(N, V, L, 0.055) * 2.4 + ggxSpec(N, V, L, 0.18) * 0.55;',
+            '  float pathGlow = pow(align, 18.0) * 0.38 * (0.45 + 0.55 * farT);',
+            '  return mix(warmGold, hotWhite, clamp(glintRaw + glintPeak * 0.65, 0.0, 1.0)) * sparkCol + hotWhite * (ribbon * 0.75 + ambientGlint) + warmGold * pathGlow;',
+            '}',
+            'vec3 sampleHorizonSunGlow(vec3 hDir, vec3 L, float dist) {',
+            '  vec3 sunXZ = normalize(vec3(L.x, 0.0001, L.z));',
+            '  float align = max(dot(hDir, sunXZ), 0.0);',
+            '  if (align < 0.45) return vec3(0.0);',
+            '  float hMask = smoothstep(75.0, 310.0, dist);',
+            '  float core = pow(align, 22.0) * 2.15;',
+            '  float spread = pow(align, 6.0) * 0.62;',
+            '  return (vec3(1.0, 0.96, 0.84) * core + vec3(1.0, 0.86, 0.60) * spread) * hMask;',
+            '}',
+          ].join('\n');
+
           waterMat = new C.ShaderMaterial({
             transparent: true,
             depthWrite: false,
             uniforms: {
-              uTime: { value: 0 },
-              uSunDir: { value: sunDir },
-              uShallow: { value: new C.Color(0x52c4c2) },
-              uDeep: { value: new C.Color(0x16607d) },
+              uTime: sharedTime,
+              uSunDir: sharedSunDir,
+              uShallow: { value: new C.Color(0x22b8bc) },
+              uDeep: { value: new C.Color(0x042d4c) },
               uSky: { value: new C.Color(0xbce0f5) },
-              uFogColor: { value: new C.Color(0xd2e6f2) },
-              uFogDensity: { value: 0.00125 },
+              uFogColor: sharedFogColor,
+              uFogDensity: sharedFogDensity,
+              uWaterNormal: { value: waterNormalTex },
+              uFoamTex: { value: foamTex },
+              uSkyTexA: sharedSkyTex,
+              uHasSkyTex: sharedHasSkyTex,
+              uDrift: sharedDrift,
+              uCamDelta: sharedCamDelta,
+              uElevRange: sharedElevRange,
             },
             vertexShader: [
               'attribute float aDepth;',
               'uniform float uTime;',
               'varying float vDepth;',
+              'varying float vWaveH;',
+              'varying vec2 vLocalXZ;',
               'varying vec3 vWorldPos;',
               'varying vec3 vNormalW;',
+              'void gerstner(vec2 xz, vec2 dir, float amp, float len, float steep, float spd, float t, inout vec3 off, inout vec3 tangent, inout vec3 binorm) {',
+              '  float k = 6.2831853 / len;',
+              '  float f = k * (dot(dir, xz) - spd * t);',
+              '  float s = sin(f);',
+              '  float c = cos(f);',
+              '  float a = steep / k;',
+              '  off.x += dir.x * (a * c);',
+              '  off.z += dir.y * (a * c);',
+              '  off.y += amp * s;',
+              '  tangent += vec3(-dir.x * dir.x * (steep * s), dir.x * (amp * k * c), -dir.x * dir.y * (steep * s));',
+              '  binorm += vec3(-dir.x * dir.y * (steep * s), dir.y * (amp * k * c), -dir.y * dir.y * (steep * s));',
+              '}',
               'void main() {',
               '  vDepth = aDepth;',
               '  vec3 p = position;',
-              '  float mask = smoothstep(-0.08, 0.42, aDepth);',
-              '  float w1 = sin(p.x * 0.14 + p.z * 0.24 - uTime * 1.15) * 0.045;',
-              '  float w2 = sin(p.x * -0.22 + p.z * 0.36 - uTime * 1.65) * 0.022;',
-              '  float w3 = cos(p.x * 0.42 + p.z * 0.18 - uTime * 0.85) * 0.012;',
-              '  p.y += (w1 + w2 + w3) * mask;',
-              '  float dx = (cos(p.x * 0.14 + p.z * 0.24 - uTime * 1.15) * 0.14 * 0.045 - cos(p.x * -0.22 + p.z * 0.36 - uTime * 1.65) * 0.22 * 0.022) * mask;',
-              '  float dz = (cos(p.x * 0.14 + p.z * 0.24 - uTime * 1.15) * 0.24 * 0.045 + cos(p.x * -0.22 + p.z * 0.36 - uTime * 1.65) * 0.36 * 0.022) * mask;',
-              '  vNormalW = normalize(vec3(-dx * 2.2, 1.0, -dz * 2.2));',
+              '  vLocalXZ = p.xz;',
+              '  float mask = smoothstep(-0.04, 0.45, aDepth);',
+              '  float edgeDamp = (1.0 - smoothstep(55.0, 96.0, abs(p.x)) * 0.72) * (1.0 - smoothstep(52.0, 78.0, p.z) * 0.85);',
+              '  float wMask = mask * edgeDamp;',
+              '  vec3 off = vec3(0.0);',
+              '  vec3 T = vec3(1.0, 0.0, 0.0);',
+              '  vec3 B = vec3(0.0, 0.0, 1.0);',
+              '  gerstner(p.xz, normalize(vec2(-0.12, -0.99)), 0.19 * wMask, 14.5, 0.36 * wMask, 4.4, uTime, off, T, B);',
+              '  gerstner(p.xz, normalize(vec2(0.32, -0.95)), 0.105 * wMask, 8.8, 0.28 * wMask, 3.4, uTime, off, T, B);',
+              '  gerstner(p.xz, normalize(vec2(-0.54, -0.84)), 0.055 * wMask, 5.4, 0.22 * wMask, 2.65, uTime, off, T, B);',
+              '  gerstner(p.xz, normalize(vec2(0.72, -0.69)), 0.032 * wMask, 3.4, 0.16 * wMask, 2.05, uTime, off, T, B);',
+              '  p += off;',
+              '  vWaveH = off.y;',
+              '  vNormalW = normalize(cross(B, T));',
               '  vec4 wp = modelMatrix * vec4(p, 1.0);',
               '  vWorldPos = wp.xyz;',
               '  gl_Position = projectionMatrix * viewMatrix * wp;',
               '}'
             ].join('\n'),
-            fragmentShader: [
-              'uniform float uTime;',
-              'uniform vec3 uSunDir;',
+            fragmentShader: waterCommonGLSL + '\n' + [
               'uniform vec3 uShallow;',
-              'uniform vec3 uDeep;',
-              'uniform vec3 uSky;',
-              'uniform vec3 uFogColor;',
-              'uniform float uFogDensity;',
+              'uniform sampler2D uFoamTex;',
               'varying float vDepth;',
+              'varying float vWaveH;',
+              'varying vec2 vLocalXZ;',
               'varying vec3 vWorldPos;',
               'varying vec3 vNormalW;',
               'void main() {',
-              '  if (vDepth < -0.10) discard;',
-              '  // Subtle animated swash breathing along the water line',
-              '  float swash = sin(vWorldPos.x * 0.12 - uTime * 0.95) * 0.03 + sin(uTime * 1.35) * 0.045;',
-              '  float d = vDepth + swash;',
-              '  if (d < 0.0) discard;',
-              '  vec3 V = normalize(cameraPosition - vWorldPos);',
-              '  // Micro normal ripple detail',
-              '  float r1 = sin(vWorldPos.x * 1.7 + vWorldPos.z * 2.3 - uTime * 1.8);',
-              '  float r2 = cos(vWorldPos.x * 2.9 - vWorldPos.z * 1.9 + uTime * 1.3);',
-              '  vec3 N = normalize(vNormalW + vec3(r1 * 0.035, 0.0, r2 * 0.035));',
-              '  float ndv = max(dot(N, V), 0.0);',
-              '  float fres = 0.04 + 0.96 * pow(1.0 - ndv, 4.0);',
-              '  float deepT = smoothstep(0.0, 1.55, d);',
-              '  vec3 col = mix(uShallow, uDeep, deepT);',
-              '  col = mix(col, uSky, fres * 0.58);',
-              '  // Sun specular glints',
-              '  vec3 H = normalize(normalize(uSunDir) + V);',
-              '  float spec = pow(max(dot(N, H), 0.0), 180.0);',
-              '  col += vec3(1.0, 0.97, 0.90) * spec * 1.35;',
-              '  // Soft shoreline swash foam + faint secondary surf ripple',
-              '  float foamNoise = 0.6 + 0.4 * sin(vWorldPos.x * 0.95 + sin(vWorldPos.z * 0.7) * 1.8 - uTime * 1.4);',
-              '  float edgeFoam = (1.0 - smoothstep(0.0, 0.19, d)) * smoothstep(-0.01, 0.03, d) * foamNoise;',
-              '  float bandWave = fract(d * 2.4 + uTime * 0.28 + sin(vWorldPos.x * 0.08) * 0.16);',
-              '  float surfBand = smoothstep(0.84, 0.95, bandWave) * (1.0 - smoothstep(0.95, 1.0, bandWave)) * (1.0 - smoothstep(0.08, 0.78, d)) * foamNoise * 0.46;',
-              '  float foam = clamp(edgeFoam * 0.82 + surfBand, 0.0, 1.0);',
-              '  col = mix(col, vec3(0.94, 0.97, 0.99), foam);',
-              '  float alpha = clamp(smoothstep(0.0, 0.26, d) * 0.72 + deepT * 0.22 + foam * 0.45, 0.0, 0.94);',
-              '  // Match scene exponential horizon fog',
+              '  if (vDepth < -0.22) discard;',
+              '  // Smooth energetic multi-wave swash surge synchronized with wet-sand shoreline',
+              '  float swash = sin(vWorldPos.x * 0.075 - uTime * 1.45) * 0.058 + sin(vWorldPos.x * 0.18 + uTime * 1.95) * 0.025 + sin(uTime * 1.75) * 0.088;',
+              '  float edgeNoise = (sin(vWorldPos.x * 0.36 + uTime * 0.85) * 0.016 + cos(vWorldPos.x * 0.88 - uTime * 1.15) * 0.009);',
+              '  float d = vDepth + swash + edgeNoise;',
+              '  if (d < -0.08) discard;',
+              '  float dClamped = max(d, 0.0);',
               '  float dist = length(cameraPosition - vWorldPos);',
-              '  float fogF = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);',
-              '  col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));',
+              '  vec3 V = normalize(cameraPosition - vWorldPos);',
+              '  vec3 L = normalize(uSunDir);',
+              '  vec3 hDir = normalize(vec3(vWorldPos.x - cameraPosition.x, 0.0, vWorldPos.z - cameraPosition.z));',
+              '  float fogF = clamp(1.0 - exp(-uFogDensity * uFogDensity * dist * dist), 0.0, 1.0);',
+              '  // Smooth outer transition factor so shallow water dissolves invisibly into BeachHorizonOcean',
+              '  float outerBlend = max(smoothstep(48.0, 76.0, vLocalXZ.y), smoothstep(70.0, 96.0, abs(vLocalXZ.x)));',
+              '  // Fast lively choppy multi-directional normals matched identically to horizonMat at outer edge',
+              '  float nStr = mix(1.12 * smoothstep(0.0, 0.20, dClamped) + 0.36, 1.04, outerBlend);',
+              '  vec3 mapN = sampleDualWaterNormal(vWorldPos.xz, dist, uTime, nStr, 1.0 - outerBlend);',
+              '  vec3 N = normalize(vec3(vNormalW.x + mapN.x, vNormalW.y * mapN.y, vNormalW.z + mapN.z));',
+              '  float ndv = max(dot(N, V), 0.001);',
+              '  // Crisp grazing Fresnel sky/cloud reflection',
+              '  float fres = 0.04 + 0.96 * pow(1.0 - ndv, 3.6);',
+              '  // Deep Beer-Lambert absorption transitioning fully to uDeep before the outer edge',
+              '  float optDepth = dClamped / max(ndv * 0.65 + 0.35, 0.35);',
+              '  vec3 absorb = exp(-optDepth * vec3(2.25, 0.85, 0.56));',
+              '  float shallowMix = clamp((absorb.g * 0.78 + absorb.b * 0.28) * (1.0 - outerBlend), 0.0, 1.0);',
+              '  float waveShade = mix(mix(0.70, 1.24, smoothstep(-0.15, 0.15, vWaveH)) * (0.80 + 0.34 * max(dot(N, L), 0.0)), 1.0, outerBlend);',
+              '  vec3 scatter = mix(uDeep, uShallow, shallowMix) * waveShade;',
+              '  // Backlit emerald-turquoise subsurface scattering inside wave crests',
+              '  float sssView = pow(max(dot(V, -(L + N * 0.38)), 0.0), 2.5);',
+              '  float sssCrest = smoothstep(-0.02, 0.14, vWaveH) * (1.0 - outerBlend);',
+              '  vec3 sssCol = vec3(0.06, 0.68, 0.64) * (sssView * 0.95 + 0.24) * sssCrest * 0.82;',
+              '  // Vivid reflected sky + drifting clouds',
+              '  vec3 reflCol = sampleSkyRefl(reflect(-V, N), L, (1.0 - fogF) * 0.95);',
+              '  vec3 col = mix(scatter + sssCol, reflCol, clamp(fres * 0.90, 0.08, 0.90));',
+              '  // Blazing sparkling path-of-gold sun cast dancing across every moving ripple',
+              '  col += sampleSunCast(vWorldPos.xz, hDir, N, V, L, dist, uTime) * smoothstep(0.0, 0.08, dClamped);',
+              '  // Realistic organic surf foam: crisp surging lip + 2 curved breaking rollers + wispy fade (no honeycomb net)',
+              '  float foam = 0.0;',
+              '  if (dClamped < 1.25 && outerBlend < 0.85) {',
+              '    float fDist = (1.0 - smoothstep(32.0, 130.0, dist)) * (1.0 - outerBlend);',
+              '    vec2 fWarp = vec2(sin(vWorldPos.x * 0.11 + vWorldPos.z * 0.09 - uTime * 0.62), cos(vWorldPos.x * 0.14 - vWorldPos.z * 0.11 + uTime * 0.54)) * 0.26;',
+              '    vec2 fUv1 = vWorldPos.xz * 0.085 + fWarp + vec2(uTime * 0.035, -uTime * 0.145);',
+              '    vec2 fUv2 = mat2(0.819, 0.574, -0.574, 0.819) * vWorldPos.xz * 0.155 - fWarp * 0.7 + vec2(-uTime * 0.048, -uTime * 0.095);',
+              '    float froth = texture2D(uFoamTex, fUv1).r * 0.60 + texture2D(uFoamTex, fUv2).r * 0.55;',
+              '    float frothMask = smoothstep(0.28, 0.74, froth);',
+              '    // Thin bright swash lip right at leading edge of water',
+              '    float lip = (1.0 - smoothstep(0.02, 0.11, dClamped)) * smoothstep(-0.01, 0.035, dClamped);',
+              '    // Delicate wispy receding trail fading quickly instead of carpeting the whole bay',
+              '    float trail = (1.0 - smoothstep(0.06, 0.30, dClamped)) * frothMask * smoothstep(0.02, 0.09, dClamped) * 0.52;',
+              '    // Two curvy fast-moving shoreward breaking surf rollers',
+              '    float curve = sin(vWorldPos.x * 0.045 + 0.6) * 2.6 + sin(vWorldPos.x * 0.11 - 1.3) * 1.1;',
+              '    float roll = vWorldPos.z + curve + uTime * 4.85;',
+              '    float w1 = exp(-pow(fract(roll * 0.048) - 0.5, 2.0) * 140.0);',
+              '    float w2 = exp(-pow(fract(roll * 0.048 + 0.44) - 0.5, 2.0) * 170.0);',
+              '    float surfZone = smoothstep(0.14, 0.34, dClamped) * (1.0 - smoothstep(0.75, 1.18, dClamped));',
+              '    float rollers = max(w1, w2 * 0.80) * surfZone * mix(0.28, 1.0, frothMask) * fDist;',
+              '    float whitecap = smoothstep(0.12, 0.21, vWaveH) * frothMask * 0.85 * fDist;',
+              '    foam = clamp(lip * mix(0.55, 1.0, frothMask) * 0.92 + trail + rollers * 0.92 + whitecap, 0.0, 1.0);',
+              '    float foamLit = 0.58 + 0.42 * max(dot(N, L), 0.0);',
+              '    vec3 foamCol = mix(vec3(0.76, 0.86, 0.92), vec3(1.0, 0.99, 0.96), foamLit);',
+              '    col = mix(col, foamCol, foam);',
+              '  }',
+              '  // Silky shoreline feather + seamless outer blend into BeachHorizonOcean',
+              '  float alpha = clamp((1.0 - absorb.r * 0.88) * 0.92 + fres * 0.38 + foam * 0.72, 0.0, 0.99);',
+              '  alpha *= smoothstep(0.0, 0.14, d);',
+              '  alpha *= (1.0 - smoothstep(0.0, 1.0, outerBlend));',
+              '  vec3 fogCol = horizonMistAt(hDir, L);',
+              '  col = mix(col, fogCol, fogF);',
+              '  col += sampleHorizonSunGlow(hDir, L, dist);',
               '  gl_FragColor = vec4(col, alpha);',
               '  #include <tonemapping_fragment>',
               '  #include <colorspace_fragment>',
@@ -15385,25 +15946,95 @@
           waterMesh.userData.nonPickable = true;
           beachGroup.add(waterMesh);
 
-          // Translucent cutaway water sides matching the ocean edge of the baseplate
-          waterSideMat = new C.Std({
-            color: 0x248ea6,
-            roughness: 0.22,
-            metalness: 0.0,
-            transparent: true,
-            opacity: 0.56,
-            depthWrite: false,
-            side: 2, // DoubleSide
+          // Seamless distant ocean sheet running UNDER the outer bay edge (z=32..620) with pixel-matched shader
+          horizonMat = new C.ShaderMaterial({
+            transparent: false,
+            depthWrite: true,
+            uniforms: {
+              uTime: sharedTime,
+              uSunDir: sharedSunDir,
+              uDeep: waterMat.uniforms.uDeep,
+              uSky: waterMat.uniforms.uSky,
+              uFogColor: sharedFogColor,
+              uFogDensity: sharedFogDensity,
+              uWaterNormal: waterMat.uniforms.uWaterNormal,
+              uSkyTexA: sharedSkyTex,
+              uHasSkyTex: sharedHasSkyTex,
+              uDrift: sharedDrift,
+              uCamDelta: sharedCamDelta,
+              uElevRange: sharedElevRange,
+            },
+            vertexShader: [
+              'varying vec3 vWorldPos;',
+              'void main() {',
+              '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+              '  vWorldPos = wp.xyz;',
+              '  gl_Position = projectionMatrix * viewMatrix * wp;',
+              '}'
+            ].join('\n'),
+            fragmentShader: waterCommonGLSL + '\n' + [
+              'varying vec3 vWorldPos;',
+              'void main() {',
+              '  float dist = length(cameraPosition - vWorldPos);',
+              '  vec3 L = normalize(uSunDir);',
+              '  vec3 hDir = normalize(vec3(vWorldPos.x - cameraPosition.x, 0.0, vWorldPos.z - cameraPosition.z));',
+              '  vec3 fogCol = horizonMistAt(hDir, L);',
+              '  float fogF = clamp(1.0 - exp(-uFogDensity * uFogDensity * dist * dist), 0.0, 1.0);',
+              '  float edgeFade = smoothstep(340.0, 560.0, length(vWorldPos.xz - vec2(' + BEACH_X.toFixed(1) + ', 60.0)));',
+              '  vec3 hGlow = sampleHorizonSunGlow(hDir, L, dist);',
+              '  if (fogF > 0.96 || edgeFade > 0.96) {',
+              '    gl_FragColor = vec4(fogCol + hGlow, 1.0);',
+              '  } else {',
+              '    vec3 V = normalize(cameraPosition - vWorldPos);',
+              '    vec3 N = sampleDualWaterNormal(vWorldPos.xz, dist, uTime, 1.04, 0.0);',
+              '    float ndv = max(dot(N, V), 0.001);',
+              '    float fres = 0.04 + 0.96 * pow(1.0 - ndv, 3.6);',
+              '    vec3 reflCol = sampleSkyRefl(reflect(-V, N), L, (1.0 - fogF) * 0.95);',
+              '    vec3 col = mix(uDeep, reflCol, clamp(fres * 0.90, 0.08, 0.90));',
+              '    col += sampleSunCast(vWorldPos.xz, hDir, N, V, L, dist, uTime);',
+              '    col = mix(col, fogCol, fogF);',
+              '    col = mix(col, fogCol, edgeFade);',
+              '    col += hGlow;',
+              '    gl_FragColor = vec4(col, 1.0);',
+              '  }',
+              '  #include <tonemapping_fragment>',
+              '  #include <colorspace_fragment>',
+              '}'
+            ].join('\n'),
           });
-          var waterSkirt = new C.Mesh(buildWaterSkirtGeo(C.BufferGeometry, C.BufferAttribute), waterSideMat);
-          waterSkirt.name = 'BeachWaterCutawaySides';
-          waterSkirt.renderOrder = 1;
-          waterSkirt.userData.nonPickable = true;
-          beachGroup.add(waterSkirt);
+
+          // Main ocean sheet overlapping cleanly under shallow bay (z = +32m .. +632m) out to the horizon
+          var farOceanGeo = new C.Plane(1400, 600, 1, 1);
+          farOceanGeo.rotateX(-Math.PI / 2);
+          var farOcean = new C.Mesh(farOceanGeo, horizonMat);
+          farOcean.name = 'BeachHorizonOcean';
+          farOcean.position.set(0, WATER_Y - 0.025, 32 + 300);
+          farOcean.renderOrder = 1;
+          farOcean.userData.nonPickable = true;
+          beachGroup.add(farOcean);
+
+          // Left & right flank ocean sheets continuing the shoreline seamlessly outside |x| > 72
+          var wingGeoL = new C.Plane(600, 26, 1, 1);
+          wingGeoL.rotateX(-Math.PI / 2);
+          var wingL = new C.Mesh(wingGeoL, horizonMat);
+          wingL.name = 'BeachHorizonOceanLeft';
+          wingL.position.set(-HALF_W - 270, WATER_Y - 0.025, 22);
+          wingL.renderOrder = 1;
+          wingL.userData.nonPickable = true;
+          beachGroup.add(wingL);
+
+          var wingGeoR = new C.Plane(600, 26, 1, 1);
+          wingGeoR.rotateX(-Math.PI / 2);
+          var wingR = new C.Mesh(wingGeoR, horizonMat);
+          wingR.name = 'BeachHorizonOceanRight';
+          wingR.position.set(HALF_W + 270, WATER_Y - 0.025, 22);
+          wingR.renderOrder = 1;
+          wingR.userData.nonPickable = true;
+          beachGroup.add(wingR);
 
           // Dedicated soft coastal hemisphere fill (Beach only)
           if (C.Hemi) {
-            beachBounce = new C.Hemi(0xc8e4f5, 0xd8be92, 0.22);
+            beachBounce = new C.Hemi(0xc8e4f5, 0xd8be92, 0.24);
             beachBounce.name = 'BeachBounceFill';
             beachBounce.visible = false;
             scene.add(beachBounce);
@@ -15413,46 +16044,51 @@
           return true;
         }
 
+        // Low golden sun sitting right over the +Z ocean horizon so the sky sun disc,
+        // lighting, shadows, and blazing path-of-gold water reflection all align naturally.
+        var BEACH_SUN_X = 0.06;
+        var BEACH_SUN_Y = 0.20;
+        var BEACH_SUN_Z = 0.978;
+
         function applyBeachGrade(inBeach) {
           var scene = window.__SKY_SCENE__;
           var env = window.__SKY_ENV__;
           var renderer = window.__SKY_RENDERER__;
           if (!scene || !env || !env.__diag) return;
-          var sun = env.__diag.sun;
+          var diag = env.__diag;
+          var sun = diag.sun;
+          var skyU = (diag.skyComposite && diag.skyComposite.material && diag.skyComposite.material.uniforms) ||
+            (diag.sky && diag.sky.material && diag.sky.material.uniforms);
 
           if (inBeach && !gradeApplied) {
             gradeApplied = true;
             savedEnv = {
               fogColor: scene.fog && scene.fog.color && scene.fog.color.getHex ? scene.fog.color.getHex() : null,
               fogDensity: scene.fog && typeof scene.fog.density === 'number' ? scene.fog.density : null,
-              sunPos: sun ? sun.position.clone() : null,
-              sunTargetPos: sun && sun.target ? sun.target.position.clone() : null,
-              shadowLeft: sun && sun.shadow && sun.shadow.camera ? sun.shadow.camera.left : null,
-              shadowRight: sun && sun.shadow && sun.shadow.camera ? sun.shadow.camera.right : null,
-              shadowTop: sun && sun.shadow && sun.shadow.camera ? sun.shadow.camera.top : null,
-              shadowBottom: sun && sun.shadow && sun.shadow.camera ? sun.shadow.camera.bottom : null,
-              shadowFar: sun && sun.shadow && sun.shadow.camera ? sun.shadow.camera.far : null,
               shadowRadius: sun && sun.shadow ? sun.shadow.radius : null,
+              sunDir: skyU && skyU.uSunDir && skyU.uSunDir.value ? { x: skyU.uSunDir.value.x, y: skyU.uSunDir.value.y, z: skyU.uSunDir.value.z } : null,
+              sunPos: sun && sun.position ? { x: sun.position.x, y: sun.position.y, z: sun.position.z } : null,
+              sunTarget: sun && sun.target && sun.target.position ? { x: sun.target.position.x, y: sun.target.position.y, z: sun.target.position.z } : null,
             };
             if (scene.fog) {
-              if (scene.fog.color && scene.fog.color.setHex) scene.fog.color.setHex(0xd2e6f2);
-              if (typeof scene.fog.density === 'number') scene.fog.density = 0.00125;
+              if (scene.fog.color && scene.fog.color.setHex) scene.fog.color.setHex(0x799fcc);
+              if (typeof scene.fog.density === 'number') scene.fog.density = 0.0020;
             }
-            if (sun && savedEnv.sunPos) {
-              sun.position.set(BEACH_X + savedEnv.sunPos.x * 1.6, savedEnv.sunPos.y * 1.6, savedEnv.sunPos.z * 1.6);
-              if (sun.target) {
-                sun.target.position.set(BEACH_X, 0, 0);
-                sun.target.updateMatrixWorld();
+            if (skyU && skyU.uSunDir && skyU.uSunDir.value) {
+              skyU.uSunDir.value.set(BEACH_SUN_X, BEACH_SUN_Y, BEACH_SUN_Z).normalize();
+            }
+            if (waterMat && waterMat.uniforms && waterMat.uniforms.uSunDir) {
+              waterMat.uniforms.uSunDir.value.set(BEACH_SUN_X, BEACH_SUN_Y, BEACH_SUN_Z).normalize();
+            }
+            if (sun) {
+              if (sun.target && sun.target.position) {
+                sun.target.position.set(BEACH_X, 0, 12);
+                sun.target.updateMatrixWorld && sun.target.updateMatrixWorld();
               }
-              if (sun.shadow && sun.shadow.camera) {
-                sun.shadow.camera.left = -120;
-                sun.shadow.camera.right = 120;
-                sun.shadow.camera.top = 100;
-                sun.shadow.camera.bottom = -100;
-                sun.shadow.camera.far = 260;
-                sun.shadow.camera.updateProjectionMatrix();
-                sun.shadow.radius = 2.6;
+              if (sun.position) {
+                sun.position.set(BEACH_X + BEACH_SUN_X * 68, BEACH_SUN_Y * 68, 12 + BEACH_SUN_Z * 68);
               }
+              if (sun.shadow) sun.shadow.radius = 2.6;
               if (renderer && renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
             }
             if (beachBounce) beachBounce.visible = true;
@@ -15466,21 +16102,18 @@
                 scene.fog.density = savedEnv.fogDensity;
               }
             }
-            if (sun && savedEnv.sunPos) {
-              sun.position.copy(savedEnv.sunPos);
-              if (sun.target && savedEnv.sunTargetPos) {
-                sun.target.position.copy(savedEnv.sunTargetPos);
-                sun.target.updateMatrixWorld();
+            if (savedEnv.sunDir && skyU && skyU.uSunDir && skyU.uSunDir.value) {
+              skyU.uSunDir.value.set(savedEnv.sunDir.x, savedEnv.sunDir.y, savedEnv.sunDir.z);
+            }
+            if (sun) {
+              if (savedEnv.sunTarget && sun.target && sun.target.position) {
+                sun.target.position.set(savedEnv.sunTarget.x, savedEnv.sunTarget.y, savedEnv.sunTarget.z);
+                sun.target.updateMatrixWorld && sun.target.updateMatrixWorld();
               }
-              if (sun.shadow && sun.shadow.camera && savedEnv.shadowLeft !== null) {
-                sun.shadow.camera.left = savedEnv.shadowLeft;
-                sun.shadow.camera.right = savedEnv.shadowRight;
-                sun.shadow.camera.top = savedEnv.shadowTop;
-                sun.shadow.camera.bottom = savedEnv.shadowBottom;
-                sun.shadow.camera.far = savedEnv.shadowFar;
-                sun.shadow.camera.updateProjectionMatrix();
-                sun.shadow.radius = savedEnv.shadowRadius;
+              if (savedEnv.sunPos && sun.position) {
+                sun.position.set(savedEnv.sunPos.x, savedEnv.sunPos.y, savedEnv.sunPos.z);
               }
+              if (sun.shadow && savedEnv.shadowRadius !== null) sun.shadow.radius = savedEnv.shadowRadius;
               if (renderer && renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
             }
             if (beachBounce) beachBounce.visible = false;
@@ -15514,10 +16147,36 @@
           requestAnimationFrame(animateBeach);
           if (!state.built || !waterMat) return;
           if ((window.__SKY_ACTIVE_SCENE__ || 'meadow') !== 'beach') return;
-          waterMat.uniforms.uTime.value = (performance.now() - clockStart) * 0.001;
+          var u = waterMat.uniforms;
+          var t = (performance.now() - clockStart) * 0.001;
+          u.uTime.value = t;
+          state.time = t;
           var env = window.__SKY_ENV__;
-          if (env && env.__diag && env.__diag.sun && beachGroup) {
-            waterMat.uniforms.uSunDir.value.copy(env.__diag.sun.position).sub(beachGroup.position).normalize();
+          if (env && env.__diag) {
+            var diag = env.__diag;
+            var skyU = (diag.skyComposite && diag.skyComposite.material && diag.skyComposite.material.uniforms) ||
+              (diag.sky && diag.sky.material && diag.sky.material.uniforms);
+            if (skyU && skyU.uSunDir && skyU.uSunDir.value) {
+              // Ensure the Beach sun stays over the ocean horizon if another hook resets it
+              if (gradeApplied && skyU.uSunDir.value.z < 0.0) {
+                skyU.uSunDir.value.set(BEACH_SUN_X, BEACH_SUN_Y, BEACH_SUN_Z).normalize();
+              }
+              u.uSunDir.value.copy(skyU.uSunDir.value).normalize();
+            }
+            var sc = diag.skyComposite;
+            if (sc && sc.visible && sc.material && sc.material.uniforms && sc.material.uniforms.uSkyTexA && sc.material.uniforms.uSkyTexA.value) {
+              var su = sc.material.uniforms;
+              u.uSkyTexA.value = su.uSkyTexA.value;
+              if (su.uDrift && su.uDrift.value) u.uDrift.value.copy(su.uDrift.value);
+              if (su.uCamDelta && su.uCamDelta.value) u.uCamDelta.value.copy(su.uCamDelta.value);
+              if (su.uElevRange && su.uElevRange.value) {
+                u.uElevRange.value.x = su.uElevRange.value.x;
+                u.uElevRange.value.y = su.uElevRange.value.y;
+              }
+              u.uHasSkyTex.value = 1.0;
+            } else {
+              u.uHasSkyTex.value = 0.0;
+            }
           }
         }
 
