@@ -738,6 +738,11 @@
         if (sun.shadow) sun.shadow.radius = 2.4;
         if (renderer && renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
       }
+    } else if (inHouse && state.gradeApplied) {
+      if (scene.fog) {
+        if (scene.fog.color && scene.fog.color.setHex) scene.fog.color.setHex(0x9ab8d4); // Preserve Anthony's fog change
+        if (typeof scene.fog.density === 'number') scene.fog.density = 0.0072; // Preserve Anthony's fog change
+      }
     } else if (!inHouse && state.gradeApplied && state.savedEnv) {
       state.gradeApplied = false;
       if (scene.fog) {
@@ -762,15 +767,59 @@
     }
   }
 
+  function countMeshes(root) {
+    var count = 0;
+    if (root && root.traverse) {
+      root.traverse(function (o) { if (o && o.isMesh) count++; });
+    }
+    return count;
+  }
+
+  function logHouseStateOnce(reason) {
+    if (state._diagLogged) return;
+    state._diagLogged = true;
+    var count = countMeshes(state.group);
+    state.meshCount = count;
+    if (window.console && console.info) {
+      console.info(
+        '[SkyAtmos] house diag (' + reason + '): built=' + !!state.built +
+        ' failed=' + !!state.failed +
+        ' error=' + (state.error || 'none') +
+        ' visible=' + !!(state.group && state.group.visible) +
+        ' meshes=' + count +
+        ' envTex=' + !!state.envTex
+      );
+    }
+  }
+
   function syncHouseVisibility() {
     var inHouse = (window.__SKY_ACTIVE_SCENE__ || 'beach') === 'house';
+    if (inHouse && !state.built && !state.failed) {
+      try {
+        buildHouse();
+      } catch (e) {
+        state.failed = true;
+        state.error = String((e && e.message) || e);
+        window.__SKY_HOUSE__ = state;
+        logHouseStateOnce('sync-error');
+        if (window.console && console.warn) {
+          console.warn('[SkyAtmos] house build failed on switch (stopped retrying):', e);
+        }
+      }
+    }
+    if (state.built && state.group && window.__SKY_SCENE__ && window.__SKY_SCENE__.children &&
+        window.__SKY_SCENE__.children.indexOf(state.group) === -1) {
+      window.__SKY_SCENE__.add(state.group);
+    }
     if (state.group) state.group.visible = inHouse;
     if (state.extGroup) state.extGroup.visible = !!state.layers.exterior;
     if (state.intGroup) state.intGroup.visible = !!state.layers.interior;
     if (state.lightGroup) state.lightGroup.visible = inHouse && !!state.layers.lights;
     if (state.landGroup) state.landGroup.visible = !!state.layers.landscaping;
     applyHouseGrade(inHouse);
+    if (inHouse && state.built) logHouseStateOnce('active');
   }
+  window.__SKY_HOUSE_SYNC__ = syncHouseVisibility;
 
   window.__SKY_HOUSE_PERF__ = {
     reset: function () {
@@ -801,6 +850,7 @@
         syncHouseVisibility();
       };
       wrapped.__skyHouse = true;
+      wrapped.__skyBeach = origApply.__skyBeach;
       wrapped.__skyProps = origApply.__skyProps;
       wrapped.__skyBlades = origApply.__skyBlades;
       window.__SKY_SCENE_APPLY__ = wrapped;
@@ -845,6 +895,7 @@
     state.landGroup = ext.landscapingGroup;
     state.intGroup = intr;
     state.lightGroup = lts;
+    state.meshCount = countMeshes(root);
     state.built = true;
     window.__SKY_HOUSE__ = state;
     return true;
@@ -872,6 +923,7 @@
     try {
       if (buildHouse()) {
         syncHouseVisibility();
+        logHouseStateOnce('boot');
         clearInterval(bootPoll);
         requestAnimationFrame(animateHouse);
         return;
@@ -881,11 +933,23 @@
       state.error = String((e && e.message) || e);
       window.__SKY_HOUSE__ = state;
       clearInterval(bootPoll);
+      logHouseStateOnce('boot-error');
       if (window.console && console.warn) {
         console.warn('[SkyAtmos] house build failed (stopped retrying):', e);
       }
       return;
     }
-    if (bootTries > 240) clearInterval(bootPoll);
+    if (bootTries > 240) {
+      clearInterval(bootPoll);
+      state.error = state.error || ('timeout waiting for deps: env=' + !!(window.__SKY_ENV__ && window.__SKY_ENV__.__diag) +
+        ' scene=' + !!window.__SKY_SCENE__ +
+        ' core=' + !!window.__SKY_HOUSE_CORE__ +
+        ' ext=' + !!window.__SKY_HOUSE_EXT__);
+      window.__SKY_HOUSE__ = state;
+      logHouseStateOnce('timeout');
+      if (window.console && console.warn) {
+        console.warn('[SkyAtmos] house boot poll timed out:', state.error);
+      }
+    }
   }, 250);
 })();

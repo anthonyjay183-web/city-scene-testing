@@ -120,7 +120,7 @@ f6a82bf02d5bf608595daf043910b307bd04c5a1f73bffaf1883fab9b966633c       101628  a
 fa5ffd6fd2a83c755a46817a124afef7c41d7c4fbc289d404bf62fa346c6db51      1216328  assets/grass/meadow_weeds.glb
 d0086bbe63d88f0890c2ad8f3ae167dae0dbcaf7cf3b4e6b63956f3f0902628d        60736  assets/house/house-core.js
 f64d8514a5920305a33bf7cb4b10dc8a10e991ef6bbd16ccb7be46015629f835        47964  assets/house/house-exterior.js
-2453581165e66d02fa1b29ba8b20a49ae1bf3f40809a503ea410430ded69d883        54175  assets/house/house-interior.js
+a1b4f95893731c9b564aef9d58746f32ad2606d062601a3ba6b5e9439d4969e7        56609  assets/house/house-interior.js
 994346d3a9a55b84e72b0ed0b9df15cf30db7feda5977cfb71acbe1e4ecfb1c2     15979841  assets/models-data.js
 6156e96d89723295dcbd6c510bfe9d7a080513a7d76926507cba36c23546b31c      1133632  assets/trees/fir_sapling.glb
 735c449cbe809d87af31f09f49cb5882de08906e6eb05d897e35079639c8cdd8       252180  assets/trees/fir_sapling_lod.glb
@@ -138,7 +138,7 @@ e3fffcd6973145210cf9eae0e064750c491445e1bf83e23d2df9ef056e4c4719      2954776  a
 5b1bc74713ced3b9f6c2749d4d0979ad2cac0d0507290e942a7d615a7bc03360      2296028  assets/trees/realistic/tree_eztree1_medium002.glb
 e4511bc3e2e2fd05a5724174add374ae1af04e871a1064a334562055b2930eb9      1755376  assets/trees/tree_small_02.glb
 4a92b3e606ff9742bf056350eec74ec0fd3de98d030281af2e6c959bc43a4e4c       466788  assets/trees/tree_small_02_lod.glb
-bd390119d6bbd7d7c93ac2d61f04476387f0218262471fd5ba536ae5b6d60234       875039  index.html
+72653c227f6a955c56786c58680671572a37e498543804f4c40203a3725b5b79       875608  index.html
 6607cf8922e017a94a4161a6ecf2463d24117151a0fa239a0460f573dc3bafe4         3427  showcase/CREDITS.md
 b029ab9482aeaeedc72473503ebfcceb9f528260f649bc441e5deb6e7be1c51a      4742436  showcase/assets/american_pickup.glb
 9e5bdd13ce0fc77325aa8151b4c603ba4c41afec2925e7a1f3b4ac200a095254      1571044  showcase/assets/brown_floor_tiles_diff.jpg

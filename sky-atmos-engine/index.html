@@ -3713,6 +3713,9 @@
           if (env && env.__diag && window.__SKY_SCENE_APPLY__) {
             window.__SKY_SCENE_APPLY__(env.__diag, window.__SKY_DIAG_FLAGS__ || {});
           }
+          if (active === 'house' && window.__SKY_HOUSE_SYNC__) {
+            window.__SKY_HOUSE_SYNC__();
+          }
           if (control) control.setView(savedViews[active] || byId[active].spawn);
           // One forced shadow refresh so the map matches the new
           // scene's casters (no ghost tree shadows on City streets);
@@ -17390,6 +17393,9 @@
               syncBeachVisibility();
             };
             wrapped.__skyBeach = true;
+            wrapped.__skyProps = orig.__skyProps;
+            wrapped.__skyBlades = orig.__skyBlades;
+            wrapped.__skyHouse = orig.__skyHouse;
             window.__SKY_SCENE_APPLY__ = wrapped;
           }
         }
@@ -17702,9 +17708,9 @@
         }, 250);
       })();
     </script>
-    <script src="assets/house/house-core.js"></script>
-    <script src="assets/house/house-exterior.js"></script>
-    <script src="assets/house/house-interior.js"></script>
+    <script src="assets/house/house-core.js" onerror="window.console && console.warn('[SkyAtmos] failed to load assets/house/house-core.js')"></script>
+    <script src="assets/house/house-exterior.js" onerror="window.console && console.warn('[SkyAtmos] failed to load assets/house/house-exterior.js')"></script>
+    <script src="assets/house/house-interior.js" onerror="window.console && console.warn('[SkyAtmos] failed to load assets/house/house-interior.js')"></script>
     <script src="assets/app.js" onerror="window.__skyShowError && window.__skyShowError('The scene code (assets/app.js) failed to load. Check your connection and reload.')"></script>
   </body>
 </html>
