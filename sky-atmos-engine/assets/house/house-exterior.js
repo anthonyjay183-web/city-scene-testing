@@ -12,16 +12,25 @@
 
   function resolveAssetUrl(path) {
     try {
+      var el = document.querySelector('link[data-sky-asset="' + path + '"]');
+      if (el && /^https?:\/\//i.test(el.href || '')) return el.href;
       var entries = performance.getEntriesByType('resource');
       for (var i = 0; i < entries.length; i++) {
-        var idx = entries[i].name.indexOf('/assets/app.js');
-        if (idx > 0) return entries[i].name.slice(0, idx + 1) + path;
+        var n = entries[i].name || '';
+        var hi = n.indexOf('/assets/house/house-exterior.js');
+        if (hi > 0) return n.slice(0, hi + 1) + path;
+        var idx = n.indexOf('/assets/app.js');
+        if (idx > 0) return n.slice(0, idx + 1) + path;
       }
       var scripts = document.querySelectorAll('script[src]');
       for (var j = 0; j < scripts.length; j++) {
-        var si = (scripts[j].src || '').indexOf('/assets/app.js');
-        if (si > 0) return scripts[j].src.slice(0, si + 1) + path;
+        var src = scripts[j].src || '';
+        var hsi = src.indexOf('/assets/house/house-exterior.js');
+        if (hsi > 0) return src.slice(0, hsi + 1) + path;
+        var si = src.indexOf('/assets/app.js');
+        if (si > 0) return src.slice(0, si + 1) + path;
       }
+      if (document.baseURI) return new URL(path, document.baseURI).href;
     } catch (e) {}
     return path;
   }

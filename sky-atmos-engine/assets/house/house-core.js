@@ -730,30 +730,67 @@
     // Upgrade street, driveway, walkway & porch with real scanned CC0/CC-BY PBR maps already in the repo
     function resolveAssetUrl(relPath) {
       try {
-        var href = window.location.href;
-        if (href.indexOf('index.html') !== -1) return href.slice(0, href.lastIndexOf('/') + 1) + relPath;
-        var base = href.split('?')[0].split('#')[0];
-        if (!base.endsWith('/')) base += '/';
-        return base + relPath;
-      } catch (e) { return relPath; }
+        var el = document.querySelector('link[data-sky-asset="' + relPath + '"]');
+        if (el && /^https?:\/\//i.test(el.href || '')) return el.href;
+        var entries = performance.getEntriesByType('resource');
+        for (var i = 0; i < entries.length; i++) {
+          var n = entries[i].name || '';
+          var hi = n.indexOf('/assets/house/house-core.js');
+          if (hi > 0) return n.slice(0, hi + 1) + relPath;
+          var ai = n.indexOf('/assets/app.js');
+          if (ai > 0) return n.slice(0, ai + 1) + relPath;
+        }
+        var scripts = document.querySelectorAll('script[src]');
+        for (var j = 0; j < scripts.length; j++) {
+          var src = scripts[j].src || '';
+          var hsi = src.indexOf('/assets/house/house-core.js');
+          if (hsi > 0) return src.slice(0, hsi + 1) + relPath;
+          var asi = src.indexOf('/assets/app.js');
+          if (asi > 0) return src.slice(0, asi + 1) + relPath;
+        }
+        if (document.baseURI) return new URL(relPath, document.baseURI).href;
+      } catch (e) {}
+      return relPath;
     }
     function loadRealTex(relPath, isSRGB, repX, repY, onTex) {
+      var url = resolveAssetUrl(relPath);
+      function applySource(srcImg) {
+        try {
+          var tex = new C.CanvasTexture(srcImg);
+          tex.wrapS = REPEAT; tex.wrapT = REPEAT;
+          if (tex.repeat && tex.repeat.set) tex.repeat.set(repX, repY);
+          if (isSRGB) tex.colorSpace = (C.colorSpace !== undefined && C.colorSpace !== null) ? C.colorSpace : 'srgb';
+          tex.anisotropy = Math.min(16, maxAniso || 8);
+          tex.needsUpdate = true;
+          onTex(tex);
+        } catch (e) {}
+      }
+      function viaImage() {
+        try {
+          var img = new Image();
+          img.onload = function () { applySource(img); };
+          img.onerror = function () {};
+          img.src = url;
+        } catch (e) {}
+      }
       try {
-        var img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = function () {
-          try {
-            var tex = new C.CanvasTexture(img);
-            tex.wrapS = REPEAT; tex.wrapT = REPEAT;
-            if (tex.repeat && tex.repeat.set) tex.repeat.set(repX, repY);
-            if (isSRGB) tex.colorSpace = (C.colorSpace !== undefined && C.colorSpace !== null) ? C.colorSpace : 'srgb';
-            tex.anisotropy = Math.min(16, maxAniso || 8);
-            tex.needsUpdate = true;
-            onTex(tex);
-          } catch (e) {}
-        };
-        img.src = resolveAssetUrl(relPath);
+        if (typeof fetch === 'function' && typeof createImageBitmap === 'function') {
+          fetch(url).then(function (res) {
+            if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : '?'));
+            return res.blob();
+          }).then(function (blob) {
+            return createImageBitmap(blob);
+          }).then(function (bmp) {
+            var c = document.createElement('canvas');
+            c.width = bmp.width; c.height = bmp.height;
+            c.getContext('2d').drawImage(bmp, 0, 0);
+            if (bmp.close) bmp.close();
+            applySource(c);
+          }).catch(viaImage);
+          return;
+        }
       } catch (e) {}
+      viaImage();
     }
     function upgradeMatPBR(mat, base, repX, repY, isColorHex) {
       loadRealTex(base + 'color.jpg', true, repX, repY, function (t) {
@@ -856,12 +893,21 @@
   // Real PMREMGenerator IBL environment map applied ONLY to House materials (zero impact on Beach/Meadow/City!)
   NS.applyHouseEnv = function (renderer, THREE, M) {
     if (!renderer || !THREE || !THREE.PMREM || !THREE.RoomEnv || !M) return null;
+    var prevTarget = null;
+    var pmrem = null;
     try {
-      var pmrem = new THREE.PMREM(renderer);
-      var envScene = new THREE.RoomEnv();
-      var rt = pmrem.fromScene(envScene, 0.035);
-      var envTex = rt && rt.texture ? rt.texture : null;
-      pmrem.dispose();
+      var envTex = NS._cachedEnvTex && NS._cachedEnvRenderer === renderer ? NS._cachedEnvTex : null;
+      if (!envTex) {
+        if (renderer.getRenderTarget) prevTarget = renderer.getRenderTarget();
+        pmrem = new THREE.PMREM(renderer);
+        var envScene = new THREE.RoomEnv();
+        var rt = pmrem.fromScene(envScene, 0.035);
+        envTex = rt && rt.texture ? rt.texture : null;
+        if (envTex) {
+          NS._cachedEnvTex = envTex;
+          NS._cachedEnvRenderer = renderer;
+        }
+      }
       if (!envTex) return null;
       var intensityMap = {
         mirror: 1.25, glass: 1.65, showerGlass: 1.45, frostedGlass: 0.72,
@@ -889,6 +935,9 @@
         console.warn('[SkyAtmos] house PMREM env skipped:', e && e.message ? e.message : e);
       }
       return null;
+    } finally {
+      try { if (pmrem) pmrem.dispose(); } catch (e2) {}
+      try { if (renderer && renderer.setRenderTarget) renderer.setRenderTarget(prevTarget || null); } catch (e3) {}
     }
   };
 

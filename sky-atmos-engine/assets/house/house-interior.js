@@ -811,6 +811,12 @@
         window.__SKY_SCENE__.children.indexOf(state.group) === -1) {
       window.__SKY_SCENE__.add(state.group);
     }
+    if (inHouse && state.built && window.__SKY_CAMERA_CONTROL__ && window.__SKY_CAMERA__) {
+      var cp = window.__SKY_CAMERA__.position;
+      if (cp && Math.hypot(cp.x - HOUSE_X, cp.z - HOUSE_Z) > 350) {
+        window.__SKY_CAMERA_CONTROL__.setView({ x: -891, y: 4.1, z: 25.5, yaw: 0.4161, pitch: -0.0764 });
+      }
+    }
     if (state.group) state.group.visible = inHouse;
     if (state.extGroup) state.extGroup.visible = !!state.layers.exterior;
     if (state.intGroup) state.intGroup.visible = !!state.layers.interior;

@@ -25,6 +25,9 @@
     <link rel="preload" as="fetch" type="model/gltf-binary" href="assets/trees/fir_sapling_lod.glb" data-sky-asset="assets/trees/fir_sapling_lod.glb" />
     <link rel="preload" as="fetch" type="model/gltf-binary" href="assets/bushes/fern_02.glb" data-sky-asset="assets/bushes/fern_02.glb" />
     <link rel="alternate" type="text/javascript" href="assets/models-data.js" data-sky-models-data />
+    <link rel="preload" as="script" href="assets/house/house-core.js" data-sky-asset="assets/house/house-core.js" />
+    <link rel="preload" as="script" href="assets/house/house-exterior.js" data-sky-asset="assets/house/house-exterior.js" />
+    <link rel="preload" as="script" href="assets/house/house-interior.js" data-sky-asset="assets/house/house-interior.js" />
     <!-- Beach assets (Coast Sand 02 4K + props/palm, credits in CREDITS.md):
          declared as real references; the Beach build fetches these
          relative hrefs. Each asset is a separate file under
@@ -3753,7 +3756,7 @@
         var bootSyncTries = 0;
         var bootSyncTimer = setInterval(function () {
           bootSyncTries++;
-          if (bootSynced || bootSyncTries > 240) { clearInterval(bootSyncTimer); return; }
+          if (bootSynced || bootSyncTries > 1200) { clearInterval(bootSyncTimer); return; }
           var control = window.__SKY_CAMERA_CONTROL__;
           var env = window.__SKY_ENV__;
           if (control && env && env.__diag) {
@@ -3764,6 +3767,9 @@
             }
             if (window.__SKY_SCENE_APPLY__) {
               window.__SKY_SCENE_APPLY__(env.__diag, window.__SKY_DIAG_FLAGS__ || {});
+            }
+            if (active === 'house' && window.__SKY_HOUSE_SYNC__) {
+              window.__SKY_HOUSE_SYNC__();
             }
             var renderer = window.__SKY_RENDERER__;
             if (renderer && renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
@@ -12487,6 +12493,8 @@
             // (1) Models settled + spawning quiet. Grass spawning is
             // async per layer after its model delivers, so also require
             // instanced/grass-chunk counts stable across 3 polls.
+            var bootScene = window.__SKY_ACTIVE_SCENE__ || 'beach';
+            var needsMeadowModels = bootScene === 'meadow' || bootScene === 'city';
             state.phase = 'loading models';
             var lastCounts = '';
             var stablePolls = 0;
@@ -12495,8 +12503,36 @@
               syncCounts();
               var d = diag();
               var software = !!(d && d.software);
+              var elapsed = performance.now() - readyAt;
+              if (bootScene === 'house') {
+                if (window.__SKY_HOUSE__ && (window.__SKY_HOUSE__.built || window.__SKY_HOUSE__.failed)) {
+                  if (window.__SKY_HOUSE_SYNC__) window.__SKY_HOUSE_SYNC__();
+                  break;
+                }
+                if (elapsed > 25000) {
+                  state.timedOut = true;
+                  state.note = 'house build wait capped at 25s';
+                  break;
+                }
+                var hText = 'Building House scene…';
+                if (hText !== lastStatus) { status(hText); lastStatus = hText; }
+                await sleep(120);
+                continue;
+              }
+              if (bootScene === 'beach') {
+                if (window.__SKY_BEACH__ && window.__SKY_BEACH__.built && elapsed > 1200) break;
+                if (elapsed > 15000) {
+                  state.timedOut = true;
+                  state.note = 'beach build wait capped at 15s';
+                  break;
+                }
+                var bText = 'Loading Beach scene…';
+                if (bText !== lastStatus) { status(bText); lastStatus = bText; }
+                await sleep(120);
+                continue;
+              }
               var cap = software ? 12000 : 30000;
-              if (performance.now() - readyAt > cap) {
+              if (elapsed > cap) {
                 state.timedOut = true;
                 state.note = 'model wait capped at ' + cap / 1000 +
                   's; remaining streaming may still hitch briefly';
@@ -12524,32 +12560,33 @@
             if (d2 && d2.software) {
               state.note = (state.note ? state.note + '; ' : '') +
                 'software GL: light warmup (no forced compile/render)';
-              // Blades render (reduced count) in software mode too;
-              // wait for them so the first revealed frame has the
-              // standing strips, not just the flat lawn texture.
-              state.phase = 'growing 3d blade grass';
-              var bladeDeadlineSw = performance.now() + 8000;
-              while (!(window.__SKY_BLADES3D__ &&
-                       (window.__SKY_BLADES3D__.built ||
-                        window.__SKY_BLADES3D__.error)) &&
-                     performance.now() < bladeDeadlineSw) {
-                await sleep(150);
+              if (needsMeadowModels) {
+                state.phase = 'growing 3d blade grass';
+                var bladeDeadlineSw = performance.now() + 8000;
+                while (!(window.__SKY_BLADES3D__ &&
+                         (window.__SKY_BLADES3D__.built ||
+                          window.__SKY_BLADES3D__.error)) &&
+                       performance.now() < bladeDeadlineSw) {
+                  await sleep(150);
+                }
+                syncCounts();
               }
-              syncCounts();
             } else if (renderer && scene && camera) {
-              // (2) 3D blades = all grass (built once flora provides
-              // an instanced mesh + mapped texture to borrow
-              // constructors from). Wait so the first revealed
-              // frame already has the full sward.
-              state.phase = 'growing 3d blade grass';
-              var bladeDeadline = performance.now() + 8000;
-              while (!(window.__SKY_BLADES3D__ &&
-                       (window.__SKY_BLADES3D__.built ||
-                        window.__SKY_BLADES3D__.error)) &&
-                     performance.now() < bladeDeadline) {
-                await sleep(150);
+              if (needsMeadowModels) {
+                // (2) 3D blades = all grass (built once flora provides
+                // an instanced mesh + mapped texture to borrow
+                // constructors from). Wait so the first revealed
+                // frame already has the full sward.
+                state.phase = 'growing 3d blade grass';
+                var bladeDeadline = performance.now() + 8000;
+                while (!(window.__SKY_BLADES3D__ &&
+                         (window.__SKY_BLADES3D__.built ||
+                          window.__SKY_BLADES3D__.error)) &&
+                       performance.now() < bladeDeadline) {
+                  await sleep(150);
+                }
+                syncCounts();
               }
-              syncCounts();
 
               // (3) Texture uploads + mip generation, batched so the
               // status line keeps painting.
