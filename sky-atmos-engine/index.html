@@ -1367,7 +1367,7 @@
                 window.__SKY_FLORA_COUNTS__.lilies + ' lily pads'
               : '') + '\n' +
             'scene: ' + (sceneInfo ? sceneInfo.label + ' — ' + sceneInfo.systems : 'Meadow') +
-            '  (Scene button or T toggles Meadow/Beach/City; V cycles City views;\n' +
+            '  (Scene button or T toggles Meadow/Beach/House/City; V cycles scene views;\n' +
             '   bench measures this scene — use Bench @ locked Q0 per scene)\n' +
             (window.__SKY_CITY__ && window.__SKY_CITY__.built
               ? 'city: ' + window.__SKY_CITY__.note + '\n'
@@ -1648,6 +1648,11 @@
           { id: 'beachProps', label: 'Beach props off (all, incl. palms)', beachOnly: true, beach: { propsAll: false } },
           { id: 'beachPalms', label: 'Beach palms off', beachOnly: true, beach: { props: { palms: false } } },
           { id: 'beachPost', label: 'Beach post-pass off (motion blur + coastal mist)', beachOnly: true, beach: { post: false } },
+          // House cost split (House scene only; skipped in Meadow/Beach so their bench history is unchanged).
+          { id: 'houseExterior', label: 'House exterior shell off', houseOnly: true, house: { exterior: false } },
+          { id: 'houseInterior', label: 'House interior rooms & furniture off', houseOnly: true, house: { interior: false } },
+          { id: 'houseLights', label: 'House warm interior lights off', houseOnly: true, house: { lights: false } },
+          { id: 'houseLandscaping', label: 'House trees, shrubs & flower beds off', houseOnly: true, house: { landscaping: false } },
         ];
 
         function applyPhase(id) {
@@ -1660,6 +1665,7 @@
           // Beach layers return to all-on for every phase, then the
           // phase's own beach overrides apply (baseline = all-on).
           if (window.__SKY_BEACH_PERF__) window.__SKY_BEACH_PERF__.reset();
+          if (window.__SKY_HOUSE_PERF__) window.__SKY_HOUSE_PERF__.reset();
           var phase = null;
           PHASES.forEach(function (p) { if (p.id === id) phase = p; });
           if (phase && phase.flags) {
@@ -1671,6 +1677,9 @@
           if (phase && phase.beach && window.__SKY_BEACH_PERF__) {
             window.__SKY_BEACH_PERF__.applyOverrides(phase.beach);
           }
+          if (phase && phase.house && window.__SKY_HOUSE_PERF__) {
+            window.__SKY_HOUSE_PERF__.applyOverrides(phase.house);
+          }
           if (id === 'tonemap') {
             flags.tonemap = true;
             setToneMappingOff(true);
@@ -1681,7 +1690,7 @@
             flags.grass = true;
             flags.trees = true;
           } else if (id !== 'baseline' && !(phase && phase.flags) &&
-              !(phase && phase.beach)) {
+              !(phase && phase.beach) && !(phase && phase.house)) {
             flags[id] = true;
           }
         }
@@ -2437,8 +2446,11 @@
           var results = [];
           var drift = null;
           var inBeach = (window.__SKY_ACTIVE_SCENE__ || 'meadow') === 'beach';
+          var inHouse = (window.__SKY_ACTIVE_SCENE__ || 'meadow') === 'house';
           var activePhases = PHASES.filter(function (p) {
-            return !p.beachOnly || inBeach;
+            if (p.beachOnly && !inBeach) return false;
+            if (p.houseOnly && !inHouse) return false;
+            return true;
           });
           var totalSteps = activePhases.length + 1;
           function progress(step, label) {
@@ -2493,6 +2505,7 @@
               // Restore exactly what was there before the test.
               Object.keys(flags).forEach(function (k) { flags[k] = priorFlags[k]; });
               if (window.__SKY_BEACH_PERF__) window.__SKY_BEACH_PERF__.reset();
+              if (window.__SKY_HOUSE_PERF__) window.__SKY_HOUSE_PERF__.reset();
               setToneMappingOff(!!priorFlags.tonemap);
               setUiHidden(false);
               if (priorFlags.ui) setUiHidden(true);
@@ -3472,6 +3485,12 @@
             spawn: { x: -404, y: 3.1, z: -2, yaw: -3.0509, pitch: -0.0256 },
           },
           {
+            id: 'house', label: 'House',
+            blurb: 'Craftsman residence — full exterior, landscaped yard & furnished walkable interior (living room, kitchen, bedroom, bathroom)',
+            systems: { terrain: 0, grass: 0, flora: 0, water: 0, world: 0, house: 1 },
+            spawn: { x: -891, y: 4.1, z: 25.5, yaw: 0.4161, pitch: -0.0764 },
+          },
+          {
             // City canvas: its own 176x176m baseplate centred at
             // x=400, well away from the authored Meadow map
             // (124m, centred on the origin). The plate itself is
@@ -3614,7 +3633,7 @@
         btn.type = 'button';
         btn.setAttribute('aria-haspopup', 'menu');
         btn.setAttribute('aria-expanded', 'false');
-        btn.title = 'Switch scene: Meadow, Beach, or City (T cycles). Only the active scene renders.';
+        btn.title = 'Switch scene: Meadow, Beach, House, or City (T cycles). Only the active scene renders.';
         btn.style.cssText =
           'min-height:32px;padding:6px 14px;border-radius:6px;cursor:pointer;' +
           'background:rgba(0,0,0,0.85);color:#4ade80;' +
@@ -3647,7 +3666,7 @@
         });
         var foot = document.createElement('div');
         foot.style.cssText = 'padding:4px 10px 3px;color:#4d7c5f;font-size:10px';
-        foot.textContent = 'T cycles Meadow/Beach/City · V cycles scene views · WASD + mouse fly freely · Bench @ locked Q0 per scene';
+        foot.textContent = 'T cycles Meadow/Beach/House/City · V cycles scene views · WASD + mouse fly freely · Bench @ locked Q0 per scene';
         menu.appendChild(foot);
         wrap.appendChild(menu);
         wrap.appendChild(btn);
@@ -3875,6 +3894,20 @@
             { name: 'Dunes edge', view: lookView(-400, 8.2, -68, -400, 0.1, 22),
               caption: 'Dunes edge — backshore terrace looking down toward the water' },
           ],
+          house: [
+            { name: 'Exterior front', view: lookView(-891, 4.1, 25.5, -900.5, 2.3, 4.0),
+              caption: 'Exterior front — Craftsman facade, porch columns, cross-gable roof & yard' },
+            { name: 'Backyard', view: lookView(-910.5, 4.8, -21.2, -900.5, 1.9, -4.5),
+              caption: 'Backyard — cedar deck, outdoor dining, privacy fence & landscaped beds' },
+            { name: 'Living room', view: lookView(-901.0, 2.15, 5.45, -906.2, 1.35, 2.45),
+              caption: 'Living room — bouclé sofa, stone fireplace, framed art & warm lamps' },
+            { name: 'Kitchen', view: lookView(-900.9, 2.15, -0.9, -905.6, 1.32, -4.0),
+              caption: 'Kitchen — sage Shaker cabinets, Calacatta island, gas range & brass pendants' },
+            { name: 'Bedroom', view: lookView(-892.5, 2.18, 5.15, -896.2, 1.28, 1.55),
+              caption: 'Bedroom — tufted king bed, linen bedding, nightstands & oak dresser' },
+            { name: 'Bathroom', view: lookView(-898.95, 2.10, -2.65, -894.6, 1.32, -2.25),
+              caption: 'Bathroom — double vanity, backlit mirror, soaking tub & glass shower' },
+          ],
           city: [
             { name: 'Downtown', view: lookView(411, 7.0, 50, 384, 12, -38),
               caption: 'Downtown — dense block, photo facades, cars, wet street' },
@@ -3896,6 +3929,7 @@
         };
         var SCENE_CAPTION = {
           beach: 'Beach baseplate — WASD + Space/Shift + mouse look · V = views · T = next scene',
+          house: 'House — Craftsman exterior & walkable furnished interior · WASD + Space/Shift · V = views · T = next scene',
           city: 'City — V = views · Bench @ Q0 · credits: props/buildings/cars in assets/city/*-LICENSE-CREDIT.txt',
         };
 
@@ -15309,7 +15343,7 @@
         // uniform branch), never persist, and reset() restores all-on.
         var perf = {
           foam: true, anim: true, detail: true, refl: true, refr: true,
-          shallow: true, disc: true, sand: true, sandDetail: true, post: true,
+          shallow: true, disc: true, sand: true, sandDetail: true, post: false,
           props: {
             palms: true, umbrella: true, chair: true, ball: true,
             net: true, castle: true, floaties: true,
@@ -17417,7 +17451,7 @@
 
         // ---- Beach depth-gated background motion blur + mild coastal mist post-pass ----
         var beachPost = {
-          enabled: true,
+          enabled: false,
           active: false,
           broken: false,
           inPost: false,
@@ -17439,7 +17473,9 @@
           var diag = env.__diag;
           if (!diag.sky || !diag.terrain) return false;
           var size = renderer.getDrawingBufferSize({ x: 0, y: 0,
-            set: function (x, y) { this.x = x; this.y = y; return this; } });
+            set: function (x, y) { this.x = x; this.y = y; return this; },
+            floor: function () { this.x = Math.floor(this.x); this.y = Math.floor(this.y); return this; },
+            multiplyScalar: function (s) { this.x *= s; this.y *= s; return this; } });
           var w = Math.max(2, size.x | 0), h = Math.max(2, size.y | 0);
           bpRT = new bpRTCtor(w, h, {
             type: bpTexType, minFilter: bpFilter, magFilter: bpFilter,
@@ -17499,61 +17535,43 @@
               'uniform vec3 uFogColor;',
               'varying vec2 vUv;',
               'float linearZ(float d) {',
-              '  return (uNear * uFar) / max((uFar - uNear) * (1.0 - d) + uNear, 0.0001);',
+              '  float ndc = d * 2.0 - 1.0;',
+              '  return (2.0 * uNear * uFar) / max(uFar + uNear - ndc * (uFar - uNear), 0.0001);',
               '}',
               'void main() {',
               '  float bgMask = 0.0;',
               '  float mistMask = 0.0;',
-              '  float uvBg = smoothstep(0.26, 0.56, vUv.y);',
-              '  float uvMist = smoothstep(0.32, 0.54, vUv.y) * (1.0 - smoothstep(0.62, 0.96, vUv.y) * 0.72);',
               '  if (uHasDepth > 0.5) {',
               '    float rawD = texture2D(tDepth, vUv).x;',
-              '    if (rawD <= 0.0001) {',
-              '      // Safe fallback if depth attachment is empty on a driver',
-              '      bgMask = uvBg;',
-              '      mistMask = uvMist * 0.44;',
-              '    } else if (rawD >= 0.9999) {',
-              '      // Sky & far horizon clouds',
+              '    if (rawD >= 0.9999) {',
               '      bgMask = 1.0;',
-              '      mistMask = (1.0 - smoothstep(0.45, 0.88, vUv.y)) * 0.48 + 0.08;',
-              '    } else {',
+              '      mistMask = (1.0 - smoothstep(0.48, 0.85, vUv.y)) * 0.22;',
+              '    } else if (rawD > 0.0001) {',
               '      float z = linearZ(rawD);',
-              '      bgMask = smoothstep(18.0, 92.0, z);',
-              '      mistMask = smoothstep(26.0, 165.0, z) * 0.52;',
+              '      bgMask = smoothstep(55.0, 180.0, z);',
+              '      mistMask = smoothstep(85.0, 260.0, z) * 0.20;',
               '    }',
-              '  } else {',
-              '    bgMask = uvBg;',
-              '    mistMask = uvMist * 0.44;',
               '  }',
-              '  // Clearly visible horizontal breeze motion blur + soft cross-axis DOF on background + dynamic camera pan blur',
-              '  vec2 mainDir = (vec2(0.0145, 0.0018) + uCamVel) * bgMask;',
+              '  vec2 mainDir = (vec2(0.0022, 0.0004) + uCamVel * 0.35) * bgMask;',
               '  float mainLen = length(mainDir);',
-              '  if (mainLen > 0.032) mainDir *= 0.032 / mainLen;',
-              '  vec2 softOrtho = vec2(-0.0022, 0.0048) * bgMask;',
+              '  if (mainLen > 0.012) mainDir *= 0.012 / mainLen;',
               '  vec3 col;',
-              '  if (bgMask < 0.01) {',
+              '  if (bgMask < 0.02) {',
               '    col = texture2D(tDiffuse, vUv).rgb;',
               '  } else {',
-              '    // 10-tap directional motion sweep + 4 soft vertical DOF taps for silky filmic background blur',
               '    vec3 sum = vec3(0.0);',
               '    float wSum = 0.0;',
-              '    for (int i = 0; i < 10; i++) {',
-              '      float t = (float(i) / 9.0) * 2.0 - 1.0;',
+              '    for (int i = 0; i < 6; i++) {',
+              '      float t = (float(i) / 5.0) * 2.0 - 1.0;',
               '      float wt = exp(-t * t * 1.45);',
               '      vec2 sUv = clamp(vUv + mainDir * t, vec2(0.001), vec2(0.999));',
               '      sum += texture2D(tDiffuse, sUv).rgb * wt;',
               '      wSum += wt;',
               '    }',
-              '    sum += texture2D(tDiffuse, clamp(vUv + softOrtho, vec2(0.001), vec2(0.999))).rgb * 0.55;',
-              '    sum += texture2D(tDiffuse, clamp(vUv - softOrtho, vec2(0.001), vec2(0.999))).rgb * 0.55;',
-              '    sum += texture2D(tDiffuse, clamp(vUv + softOrtho * 0.48 + mainDir * 0.35, vec2(0.001), vec2(0.999))).rgb * 0.40;',
-              '    sum += texture2D(tDiffuse, clamp(vUv - softOrtho * 0.48 - mainDir * 0.35, vec2(0.001), vec2(0.999))).rgb * 0.40;',
-              '    wSum += 1.90;',
               '    col = sum / wSum;',
               '  }',
-              '  // Mild silky coastal fog blanket softening distant water & lower sky horizon',
-              '  vec3 softFog = mix(uFogColor, vec3(0.68, 0.74, 0.82), 0.28);',
-              '  col = mix(col, softFog, clamp(mistMask, 0.0, 0.54));',
+              '  vec3 softFog = mix(uFogColor, vec3(0.68, 0.74, 0.82), 0.20);',
+              '  col = mix(col, softFog, clamp(mistMask, 0.0, 0.24));',
               '  gl_FragColor = vec4(max(col, 0.0), 1.0);',
               '  #include <tonemapping_fragment>',
               '  #include <colorspace_fragment>',
@@ -17569,7 +17587,9 @@
 
         function ensureBeachPostSize(renderer) {
           var size = renderer.getDrawingBufferSize({ x: 0, y: 0,
-            set: function (x, y) { this.x = x; this.y = y; return this; } });
+            set: function (x, y) { this.x = x; this.y = y; return this; },
+            floor: function () { this.x = Math.floor(this.x); this.y = Math.floor(this.y); return this; },
+            multiplyScalar: function (s) { this.x *= s; this.y *= s; return this; } });
           var w = Math.max(2, size.x | 0), h = Math.max(2, size.y | 0);
           if (bpRT.width !== w || bpRT.height !== h) {
             bpRT.setSize(w, h);
@@ -17682,6 +17702,9 @@
         }, 250);
       })();
     </script>
+    <script src="assets/house/house-core.js"></script>
+    <script src="assets/house/house-exterior.js"></script>
+    <script src="assets/house/house-interior.js"></script>
     <script src="assets/app.js" onerror="window.__skyShowError && window.__skyShowError('The scene code (assets/app.js) failed to load. Check your connection and reload.')"></script>
   </body>
 </html>

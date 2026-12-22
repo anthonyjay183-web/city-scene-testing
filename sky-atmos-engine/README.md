@@ -2,11 +2,12 @@
 
 Interactive 3D scenes sharing one locked atmospheric sky (volumetric
 clouds with a direction-dome cache, gradient, sun): **Beach** (default),
-**Meadow**, and **City** (the realistic Chicago plaza showcase in
-`showcase/`). This folder is a complete, self-contained static site —
-import it from GitHub into Google AI Studio (or any tool) and run it as
-is; there are no host-specific dependencies and every asset path is
-relative.
+**Meadow**, **City** (the realistic Chicago plaza showcase in
+`showcase/`), and **House** (Craftsman exterior, landscaped yard, and
+walkable furnished interior). This folder is a complete, self-contained
+static site — import it from GitHub into Google AI Studio (or any tool)
+and run it as is; there are no host-specific dependencies and every asset
+path is relative.
 
 ## Run
 
@@ -17,17 +18,53 @@ static server pointed at this folder, e.g.
 direct sky and analytic water reflection and will be slow.
 
 Scene selection: the Scene button (bottom centre) or `T` cycles
-Meadow / Beach / City. Query params: `?scene=beach` (default),
-`?scene=meadow`, `?scene=city` (deep-link into the City showcase).
-Other useful params: `?cloudcache=0` forces the direct sky (A/B),
-`?msaa=0` disables MSAA. Diagnostics: `` ` `` or F9 opens the diag
-panel, `B` runs Bench @ locked Q0, `M` opens the manual per-system
+Meadow / Beach / City / House. Query params: `?scene=beach` (default),
+`?scene=meadow`, `?scene=city` (deep-link into the City showcase),
+`?scene=house`. Other useful params: `?cloudcache=0` forces the direct
+sky (A/B), `?msaa=0` disables MSAA. Diagnostics: `` ` `` or F9 opens the
+diag panel, `B` runs Bench @ locked Q0, `M` opens the manual per-system
 toggle panel (the FPS culprit finder).
 
 **City rule:** the City scene/showcase in this repo is preserved as-is.
-The 2026-12-21/22 update below changed the Beach scene (plus the shared
-sky-cache fix and Bench tooling) and did not overwrite or delete any
-City menu entry, showcase file, or City asset.
+The updates below did not overwrite or delete any City menu entry,
+showcase file, or City asset, and preserved the fog change
+(`0x9ab8d4` / `0.0072`).
+
+## House scene & Beach fix (2026-12-22)
+
+- **Beach post-pass fix:** `beachPost` defaulted off (`perf.post: false`,
+  `beachPost.enabled = false`) because its cloned depth texture and
+  inverted `linearZ()` depth formula smeared the rendered Beach view when
+  enabled. The depth linearization formula was corrected and optional
+  blur/mist strength softened for manual toggling via the `M` panel.
+- **House scene (`?scene=house`):** modular build under `assets/house/`
+  (`house-core.js`, `house-exterior.js`, `house-interior.js`) with six
+  presets (`Exterior front`, `Backyard`, `Living room`, `Kitchen`,
+  `Bedroom`, `Bathroom`).
+  - **Exterior:** Craftsman pitched shingled roof with ridge/hips/gutters,
+    siding & limestone ledgestone chimney/column bases, louvered shutters,
+    framed mullioned windows, front porch with beadboard ceiling, coir
+    mat, brass entry plaque, mailbox, privacy fence with individual cedar
+    pickets/gaps/caps, natural olive-sage grass (no checkerboard),
+    backyard deck with outdoor dining, cedar pergola with draped warm
+    Edison string lights, stone pavers, and Poly Haven / Jungle Jim trees
+    and ferns.
+  - **Interior:** walkable Living room (bouclé sofa, rug, coffee table,
+    fireplace + brass tools, arched lamp, framed art, woven basket),
+    Kitchen (sage Shaker cabinetry with brass pulls, Calacatta island,
+    waterfall edge, cognac leather stools, French-door fridge, stainless
+    sink, espresso machine, canisters, knife block, pendants), Bedroom
+    (tufted king bed with quilted waffle linen, nightstands, dresser,
+    upholstered bench, arching corner botanical plant, mirror), and
+    Bathroom (navy Shaker double vanity, backlit silvered mirror, soaking
+    tub with walnut caddy, glass shower with brass pull, toilet, towels).
+  - **Lighting & PBRs:** dedicated `PMREMGenerator` + `RoomEnvironment`
+    IBL applied exclusively to House materials (`applyHouseEnv()` — never
+    alters `scene.environment` for Beach/Meadow/City), warm `2700K`
+    interior lighting contrasted with cool sky window fills, corner AO
+    and golden floor sun patches, upgraded 512 px procedural PBR maps, and
+    reused real photographic PBRs (`assets/city/concrete048_2k_*.jpg`,
+    `american-sidewalk_*.jpg`, `american-asphalt_*.jpg`).
 
 ## Beach update (2026-12-21/22)
 

@@ -1,8 +1,8 @@
-3f2c0fd3e640ad1b0ad6caacfb301b8959c2f1c2c76c492f856b3414bd666d2a         8533  CHANGELOG.md
-285b475114d12f34f48b34a89f328e3052bff55af6cd60bf70897eca868ccb72         6008  CREDITS.md
-4b791a158ab57dc1b49298bf75c50d48a50ca306a770d3509ebb7b582f437357         8405  README.md
+f5688dce9cb014c512955359595e03423d99b3900e9beb37e382ea6907863fed        11715  CHANGELOG.md
+a3418ed8f48f79249951f89e92193f9fc67b7ec91c59dc966d59a0422e6ba3dc         7328  CREDITS.md
+b4aabe297930705d465498f0f754e3f1a8ae2cc91822b5d64322aa99510135a1        10762  README.md
 f273ef074058344493e85ede10cce69c671b0b169d3203d2d961d43026bab019        22447  assets/app.css
-3a2a695e3ed80d7f9caa27d16cbb68bc0118a96f8e69b68cbf6480f29f5cf689      1153989  assets/app.js
+bd89a46d785577f40c5bf31b5aeedaf2ff55daebd8097f91d6726b6e4e502d10      1154121  assets/app.js
 e55453aeaf6e036483f143ba1e2907bac7fbea0b1d6f3db7ef9abf5d48a6cfd1        60040  assets/beach/beach_ball_free_download.glb
 e0fdb9c033b115b5adc099f3cb864d3f386919fc54894acc07c717668edd5695      7299952  assets/beach/beach_chair.glb
 aebb92938adc8c4fefd0080e8da010c028e0c6649459b2c289da84081e79105a       149800  assets/beach/beach_umbrella.glb
@@ -118,6 +118,9 @@ f6a82bf02d5bf608595daf043910b307bd04c5a1f73bffaf1883fab9b966633c       101628  a
 71be9c1c67c2fa7e0b32778b3df3342bc87eba2145a03beef85412c025a4b509       291836  assets/grass/grass_seed.glb
 125420d83a45e47162849fdfd2e8b1d7ca59257f9fd5419f0fa5515094b60152       676076  assets/grass/grass_tall.glb
 fa5ffd6fd2a83c755a46817a124afef7c41d7c4fbc289d404bf62fa346c6db51      1216328  assets/grass/meadow_weeds.glb
+d0086bbe63d88f0890c2ad8f3ae167dae0dbcaf7cf3b4e6b63956f3f0902628d        60736  assets/house/house-core.js
+f64d8514a5920305a33bf7cb4b10dc8a10e991ef6bbd16ccb7be46015629f835        47964  assets/house/house-exterior.js
+2453581165e66d02fa1b29ba8b20a49ae1bf3f40809a503ea410430ded69d883        54175  assets/house/house-interior.js
 994346d3a9a55b84e72b0ed0b9df15cf30db7feda5977cfb71acbe1e4ecfb1c2     15979841  assets/models-data.js
 6156e96d89723295dcbd6c510bfe9d7a080513a7d76926507cba36c23546b31c      1133632  assets/trees/fir_sapling.glb
 735c449cbe809d87af31f09f49cb5882de08906e6eb05d897e35079639c8cdd8       252180  assets/trees/fir_sapling_lod.glb
@@ -135,7 +138,7 @@ e3fffcd6973145210cf9eae0e064750c491445e1bf83e23d2df9ef056e4c4719      2954776  a
 5b1bc74713ced3b9f6c2749d4d0979ad2cac0d0507290e942a7d615a7bc03360      2296028  assets/trees/realistic/tree_eztree1_medium002.glb
 e4511bc3e2e2fd05a5724174add374ae1af04e871a1064a334562055b2930eb9      1755376  assets/trees/tree_small_02.glb
 4a92b3e606ff9742bf056350eec74ec0fd3de98d030281af2e6c959bc43a4e4c       466788  assets/trees/tree_small_02_lod.glb
-1f192dfbb4c658aa206499e991be5d966353ad5213239f597ddd58239e8416a4       873090  index.html
+bd390119d6bbd7d7c93ac2d61f04476387f0218262471fd5ba536ae5b6d60234       875039  index.html
 6607cf8922e017a94a4161a6ecf2463d24117151a0fa239a0460f573dc3bafe4         3427  showcase/CREDITS.md
 b029ab9482aeaeedc72473503ebfcceb9f528260f649bc441e5deb6e7be1c51a      4742436  showcase/assets/american_pickup.glb
 9e5bdd13ce0fc77325aa8151b4c603ba4c41afec2925e7a1f3b4ac200a095254      1571044  showcase/assets/brown_floor_tiles_diff.jpg

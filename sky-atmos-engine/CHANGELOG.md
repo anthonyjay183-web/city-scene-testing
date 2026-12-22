@@ -1,5 +1,60 @@
 # Changelog — Sky Atmos Engine
 
+## Beach post-pass fix & House scene (scene 4 of 10), 2026-12-22
+
+Preserves `City`/`showcase`, `Meadow`, all existing credits, and fog
+(`0x9ab8d4` / `0.0072`).
+
+### Beach post-pass fix (`index.html`)
+
+- **Root cause:** Fixing the prior `floor()`/`multiplyScalar()` crash in
+  `beachPost` re-activated the depth-blur post-pass while `perf.post`
+  defaulted to `true`. Its cloned `DepthTexture` (`bpRT.texture.clone()`),
+  inverted `linearZ(d)` formula (`1.0 - d`), and aggressive `0.0145` blur /
+  `0.54` mist mix smeared the entire Beach frame into gray-blue mush.
+- **Fix:** Defaulted `beachPost.enabled = false` and `perf.post = false`
+  so Beach renders crisply out of the box (4K rippled sand, surging foam
+  waves, sun glint path, sky/clouds, props). Corrected `linearZ(d)` to
+  the standard WebGL NDC formula and softened blur/mist values for
+  optional manual testing in the `M` panel.
+
+### House scene (`?scene=house`, `assets/house/*`, `assets/app.js`, `index.html`)
+
+- **Engine integration:** Added House to the Scene menu, `T`-key cycle
+  (`Meadow / Beach / City / House`), updated stale footer tooltip, added
+  six camera presets (`Exterior front`, `Backyard`, `Living room`,
+  `Kitchen`, `Bedroom`, `Bathroom`), isolated GLB vegetation placement
+  with working procedural fallbacks (fixing `src.clone is not a function`
+  and stopping retry/console spam), and added additive
+  `window.__SKY_THREE__` exports in `assets/app.js` (`PMREM`, `RoomEnv`,
+  `SpotLight`, `DirLight`, `HemiLight`, `PointLight`, `Cylinder`,
+  `Sphere`, `Torus`, `Physical`, `InstancedMesh`).
+- **Realism & IBL/PBR pass:**
+  - Dedicated `PMREMGenerator` + `RoomEnvironment` environment map applied
+    exclusively to House materials (`applyHouseEnv()`), restoring crisp
+    reflections on mirrors, glass, brass, stainless steel, quartz, and
+    Carrara marble without changing `scene.environment` for other scenes.
+  - Upgraded 512 px procedural PBR textures (shingles, siding, cohesive
+    limestone ledgestone, oak, quartz, subway tile, Carrara marble,
+    cedar, walnut, zero-stripe natural lawn, quilted waffle linen,
+    bouclé, silvered mirror) plus async real photographic PBR maps reused
+    from `assets/city/` (`concrete048_2k_*.jpg`, `american-sidewalk_*.jpg`,
+    `american-asphalt_*.jpg`).
+  - Exterior upgrades: individual cedar privacy fence pickets with real
+    gaps and cap rails, louvered shutters, beadboard porch ceiling, coir
+    mat, brass plaque, backyard deck & dining under a cedar pergola with
+    draped Edison string lights, stone pavers, and Poly Haven / Jungle
+    Jim framing trees & ferns.
+  - Interior upgrades: warm `2700K` lighting vs cool sky window bounce
+    fills, baked corner AO & sun floor patches, Shaker cabinet reveals &
+    brass pulls, stainless sink, French-door fridge, espresso station,
+    waterfall island with cognac leather barstools, fireplace tools &
+    woven throw basket, tufted bedroom bench, curved arching corner
+    botanical plant (replacing blob foliage), flipped Bathroom navy
+    vanity Shaker doors, walnut tub caddy, rolled towels, brass shower
+    pull, and trimmed porch/cross-gable roofs clear of the Bedroom
+    ceiling.
+
 ## Beach update, 2026-12-21/22
 
 Published from yesterday's Beach work so it can be pulled from GitHub

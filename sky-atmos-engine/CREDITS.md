@@ -73,3 +73,28 @@ All prop models are the original GLB files as supplied, unmodified
 materials at runtime; the palm is loaded once and cloned for its three
 placements). Attribution must be retained wherever these models are used
 or redistributed.
+
+## House — reused assets & textures
+
+The House scene reuses existing bundled assets from `assets/city/`,
+`assets/trees/`, and `assets/bushes/`. All interior/exterior geometry,
+furniture, cabinetry, fixtures, and 512 px interior/siding/roof/lawn
+textures are procedural (made in code).
+
+- **Paving & road PBR maps (reused from `assets/city/`):**
+  - Concrete (`concrete048_2k_*.jpg`): "Concrete048" — ambientCG
+    (https://ambientcg.com/a/Concrete048), CC0 1.0 Universal.
+  - Asphalt & sidewalk (`american-asphalt_*.jpg`,
+    `american-sidewalk_*.jpg`): "American Road" by jimbogies
+    (https://sketchfab.com/3d-models/american-road-179a1e6a0a154031a60f300fc73d9dd8),
+    CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Attribution
+    retained from `assets/city/american-road-LICENSE-CREDIT.txt`.
+- **Trees & foliage (reused from `assets/trees/` and `assets/bushes/`):**
+  - "Realistic Trees Collection" (https://skfb.ly/pDzJR) by Jungle Jim,
+    CC BY 4.0 (`assets/trees/realistic/tree_eztree0_large.glb`,
+    `tree_eztree1_medium002.glb`). Attribution retained.
+  - `island_tree_01.glb`, `island_tree_02.glb`, `tree_small_02.glb`,
+    `fir_sapling.glb`, `fern_02.glb` — bundled vegetation GLBs reused
+    from the engine's existing `assets/trees/` and `assets/bushes/`
+    folders (Poly Haven CC0).
+
