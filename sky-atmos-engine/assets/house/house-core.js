@@ -144,8 +144,8 @@
     var M = {};
     var T = {};
 
-    // 1. Architectural Asphalt Shingles (512px — staggered laminate tabs + fine granules)
-    T.shingle = makePBRSet(C, 512, 3.6, maxAniso, function (S, A, R, H) {
+    // 1. Architectural Asphalt Shingles (512px — staggered laminate tabs + deeper lap contrast + granules)
+    T.shingle = makePBRSet(C, 512, 3.9, maxAniso, function (S, A, R, H) {
       var rows = 12, rowH = S / rows;
       for (var y = 0; y < S; y++) {
         var row = Math.floor(y / rowH), ry = (y % rowH) / rowH;
@@ -154,43 +154,44 @@
           var sx = (x + shift) % S;
           var tabW = S / 6;
           var tab = Math.floor(sx / tabW), tx = (sx % tabW) / tabW;
-          var sub = hash2(tab, row, 5) > 0.42 && tx > 0.46 ? 1 : 0;
+          var sub = hash2(tab, row, 5) > 0.40 && tx > 0.46 ? 1 : 0;
           var tone = hash2(tab * 3 + sub, row, 19);
           var gran = hash2(x, y, 71);
-          var streak = fbm(x / 64, y / 16, 13, 8, 3);
-          var moss = clamp01((fbm(x / 48, y / 48, 37, 8, 3) - 0.68) * 2.2) * (1 - ry) * 0.25;
-          var lap = ry < 0.12 ? lerp(0.36, 1.0, ry / 0.12) : 1.0;
-          var gap = (tx < 0.02 || (Math.abs(tx - 0.46) < 0.016 && ry > 0.22)) ? 0.48 : 1.0;
-          var shade = (0.72 + tone * 0.28 + (streak - 0.5) * 0.14 + (gran - 0.5) * 0.16) * lap * gap;
+          var streak = fbm(x / 52, y / 14, 13, 8, 3);
+          var moss = clamp01((fbm(x / 44, y / 44, 37, 8, 3) - 0.64) * 2.4) * (1 - ry) * 0.30;
+          var lap = ry < 0.14 ? lerp(0.24, 1.0, ry / 0.14) : 1.0;
+          var gap = (tx < 0.024 || (Math.abs(tx - 0.46) < 0.018 && ry > 0.20)) ? 0.38 : 1.0;
+          var shade = (0.64 + tone * 0.36 + (streak - 0.5) * 0.18 + (gran - 0.5) * 0.20) * lap * gap;
           var idx = y * S + x, i = idx * 4;
-          A[i] = clamp255((62 + tone * 14) * shade + moss * 18);
-          A[i + 1] = clamp255((66 + tone * 12) * shade + moss * 26);
-          A[i + 2] = clamp255((74 + tone * 10) * shade + moss * 8);
+          A[i] = clamp255((54 + tone * 18) * shade + moss * 16);
+          A[i + 1] = clamp255((58 + tone * 15) * shade + moss * 26);
+          A[i + 2] = clamp255((66 + tone * 12) * shade + moss * 8);
           A[i + 3] = 255;
-          var rgh = clamp01(0.86 + (gran - 0.5) * 0.12 + (1 - lap) * 0.08);
+          var rgh = clamp01(0.84 + (gran - 0.5) * 0.14 + (1 - lap) * 0.10);
           R[i] = R[i + 1] = R[i + 2] = clamp255(rgh * 255); R[i + 3] = 255;
-          H[idx] = clamp01((0.38 + 0.42 * (1 - ry) + sub * 0.08 + (gran - 0.5) * 0.12) * gap);
+          H[idx] = clamp01((0.36 + 0.46 * (1 - ry) + sub * 0.09 + (gran - 0.5) * 0.14) * gap);
         }
       }
     });
 
-    // 2. Painted Fiber-Cement Lap Siding (512px — crisp shadow lines + subtle woodgrain)
-    T.siding = makePBRSet(C, 512, 2.8, maxAniso, function (S, A, R, H) {
+    // 2. Painted Fiber-Cement Lap Siding (512px — crisp deep shadow lines + subtle weathering)
+    T.siding = makePBRSet(C, 512, 3.2, maxAniso, function (S, A, R, H) {
       var boards = 10, bh = S / boards;
       for (var y = 0; y < S; y++) {
         var b = Math.floor(y / bh), by = (y % bh) / bh;
-        var bTone = (hash2(b, 1, 23) - 0.5) * 0.032;
-        var underShadow = by < 0.10 ? lerp(0.54, 1.0, by / 0.10) : 1.0;
-        var lip = by > 0.94 ? 1.04 : 1.0;
+        var bTone = (hash2(b, 1, 23) - 0.5) * 0.048;
+        var underShadow = by < 0.12 ? lerp(0.42, 1.0, by / 0.12) : 1.0;
+        var lip = by > 0.93 ? 1.05 : 1.0;
         for (var x = 0; x < S; x++) {
-          var grain = fbm(x / 96, y / 10, 31, 4, 3);
-          var weather = fbm(x / 80, y / 80, 41, 6, 2);
-          var speck = (hash2(x, y, 47) - 0.5) * 0.018;
-          var s = (0.98 + bTone + (grain - 0.5) * 0.04 + (weather - 0.5) * 0.04 + speck) * underShadow * lip;
+          var grain = fbm(x / 84, y / 10, 31, 4, 3);
+          var weather = fbm(x / 68, y / 68, 41, 6, 3);
+          var streak = fbm(x / 18, y / 96, 43, 8, 2);
+          var speck = (hash2(x, y, 47) - 0.5) * 0.022;
+          var s = (0.97 + bTone + (grain - 0.5) * 0.055 + (weather - 0.5) * 0.065 + (streak - 0.5) * 0.03 + speck) * underShadow * lip;
           var idx = y * S + x, i = idx * 4;
-          A[i] = clamp255(216 * s); A[i + 1] = clamp255(210 * s); A[i + 2] = clamp255(198 * s); A[i + 3] = 255;
-          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.64 + (grain - 0.5) * 0.1 + (1 - underShadow) * 0.16) * 255); R[i + 3] = 255;
-          H[idx] = clamp01((by < 0.08 ? 0.10 : 0.22 + 0.74 * by) + (grain - 0.5) * 0.035);
+          A[i] = clamp255(212 * s); A[i + 1] = clamp255(205 * s); A[i + 2] = clamp255(192 * s); A[i + 3] = 255;
+          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.62 + (grain - 0.5) * 0.14 + (1 - underShadow) * 0.20) * 255); R[i + 3] = 255;
+          H[idx] = clamp01((by < 0.08 ? 0.08 : 0.20 + 0.76 * by) + (grain - 0.5) * 0.045);
         }
       }
     });
@@ -279,75 +280,89 @@
       }
     });
 
-    // 5. Wide-plank European White Oak Hardwood Floor (512px — soft micro-bevels, satin sheen)
-    T.oakFloor = makePBRSet(C, 512, 1.5, maxAniso, function (S, A, R, H) {
-      var planks = 6, pw = S / planks;
+    // 5. Wide-plank European White Oak Hardwood Floor (1024px — staggered joints, knots, traffic wear sheen!)
+    T.oakFloor = makePBRSet(C, 1024, 1.85, maxAniso, function (S, A, R, H) {
+      var planks = 8, pw = S / planks;
       for (var y = 0; y < S; y++) {
         for (var x = 0; x < S; x++) {
           var p = Math.floor(x / pw), px = (x % pw) / pw;
           var jointOff = Math.floor(hash2(p, 7, 131) * S);
-          var jy = (y + jointOff) % S;
-          var seg = Math.floor((y + jointOff) / S);
-          var seam = px < 0.016 || px > 0.984 || jy < 2;
+          var plankLen = Math.floor((0.45 + hash2(p, 11, 139) * 0.40) * S);
+          var jy = (y + jointOff) % plankLen;
+          var seg = Math.floor((y + jointOff) / plankLen);
+          var seam = px < 0.015 || px > 0.985 || jy < 3;
           var tone = hash2(p, seg + 1, 137);
-          var g1 = fbm(x / 16, y / 140, 149 + p * 7, 4, 4);
-          var g2 = fbm(x / 6, y / 40, 163 + p * 11, 8, 2);
-          var ring = Math.sin((px * 5.2 + g1 * 3.4) * Math.PI) * 0.5 + 0.5;
-          var s = 0.86 + tone * 0.16 + (ring - 0.5) * 0.085 + (g1 - 0.5) * 0.065 + (g2 - 0.5) * 0.04;
-          if (seam) s *= 0.62;
+          var warmShift = (hash2(p * 3, seg + 5, 143) - 0.5) * 0.12;
+          var g1 = fbm(x / 28, y / 240, 149 + p * 7 + seg * 19, 4, 4);
+          var g2 = fbm(x / 9, y / 64, 163 + p * 11, 8, 3);
+          var wear = fbm(x / 180, y / 180, 167, 4, 3);
+          var ring = Math.sin((px * 5.6 + g1 * 3.8 + seg * 0.9) * Math.PI) * 0.5 + 0.5;
+          // Subtle natural timber knot per plank segment
+          var kx = (0.28 + hash2(p, seg, 171) * 0.44), ky = 0.35 + hash2(p, seg, 179) * 0.30;
+          var kd = Math.hypot((px - kx) * 1.4, ((jy / plankLen) - ky) * 3.2);
+          var knot = clamp01(1.0 - kd / 0.085);
+          var s = 0.80 + tone * 0.24 + (ring - 0.5) * 0.11 + (g1 - 0.5) * 0.09 + (g2 - 0.5) * 0.055 - knot * 0.24;
+          if (seam) s *= 0.52;
           var idx = y * S + x, i = idx * 4;
-          A[i] = clamp255(186 * s); A[i + 1] = clamp255(150 * s); A[i + 2] = clamp255(112 * s); A[i + 3] = 255;
-          var rgh = seam ? 0.78 : clamp01(0.30 + (1 - ring) * 0.07 + (g2 - 0.5) * 0.06);
+          A[i] = clamp255(178 * (s + warmShift * 0.35));
+          A[i + 1] = clamp255(142 * s);
+          A[i + 2] = clamp255(104 * (s - warmShift * 0.45));
+          A[i + 3] = 255;
+          var rgh = seam ? 0.82 : clamp01(0.26 + (1 - ring) * 0.10 + (wear - 0.5) * 0.16 + knot * 0.12 + (g2 - 0.5) * 0.07);
           R[i] = R[i + 1] = R[i + 2] = clamp255(rgh * 255); R[i + 3] = 255;
-          H[idx] = seam ? 0.25 : clamp01(0.72 + (ring - 0.5) * 0.07 + (g2 - 0.5) * 0.04);
+          H[idx] = seam ? 0.16 : clamp01(0.72 + (ring - 0.5) * 0.09 + (g2 - 0.5) * 0.05 - knot * 0.08);
         }
       }
     });
 
-    // 6. Roller-stippled Eggshell Drywall (256px)
-    T.drywall = makePBRSet(C, 256, 0.85, maxAniso, function (S, A, R, H) {
+    // 6. Roller-stippled Imperfect Eggshell Drywall (256px)
+    T.drywall = makePBRSet(C, 256, 1.05, maxAniso, function (S, A, R, H) {
       for (var y = 0; y < S; y++) {
         for (var x = 0; x < S; x++) {
           var n = fbm(x / 32, y / 32, 173, 8, 3);
-          var stip = (hash2(x, y, 181) - 0.5) * 0.032;
-          var s = 0.98 + (n - 0.5) * 0.032 + stip * 0.35;
+          var patch = fbm(x / 72, y / 72, 179, 4, 2);
+          var stip = (hash2(x, y, 181) - 0.5) * 0.042;
+          var s = 0.96 + (n - 0.5) * 0.048 + (patch - 0.5) * 0.04 + stip * 0.4;
           var idx = y * S + x, i = idx * 4;
-          A[i] = clamp255(232 * s); A[i + 1] = clamp255(227 * s); A[i + 2] = clamp255(218 * s); A[i + 3] = 255;
-          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.80 + stip) * 255); R[i + 3] = 255;
-          H[idx] = clamp01(0.5 + (n - 0.5) * 0.14 + stip * 0.5);
+          A[i] = clamp255(226 * s); A[i + 1] = clamp255(221 * s); A[i + 2] = clamp255(212 * s); A[i + 3] = 255;
+          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.82 + (patch - 0.5) * 0.10 + stip) * 255); R[i + 3] = 255;
+          H[idx] = clamp01(0.5 + (n - 0.5) * 0.18 + stip * 0.55);
         }
       }
     });
 
-    // 7. Carrara Marble Floor Tile (512px — crisp delicate veining, honed sheen)
-    T.carraraTile = makePBRSet(C, 512, 1.4, maxAniso, function (S, A, R, H) {
+    // 7. Honed Carrara Marble Floor Tile (512px — per-tile variation, damp/honed sheen, recessed mortar grout)
+    T.carraraTile = makePBRSet(C, 512, 1.75, maxAniso, function (S, A, R, H) {
       var tiles = 2, ts = S / tiles;
       for (var y = 0; y < S; y++) {
         var ty = (y % ts) / ts;
         for (var x = 0; x < S; x++) {
           var tx = (x % ts) / ts;
-          var grout = tx < 0.012 || tx > 0.988 || ty < 0.012 || ty > 0.988;
+          var grout = tx < 0.015 || tx > 0.985 || ty < 0.015 || ty > 0.985;
           var tid = hash2(Math.floor(x / ts), Math.floor(y / ts), 211);
-          var w = fbm(x / 64 + tid * 3.1, y / 64 + tid * 1.7, 223, 6, 4);
-          var v1 = Math.pow(clamp01(1.0 - Math.abs(Math.sin((x / S * 2.4 + y / S * 1.9 + w * 2.8) * Math.PI))), 8.0);
-          var v2 = Math.pow(clamp01(1.0 - Math.abs(Math.sin((x / S * 1.1 - y / S * 2.6 + w * 2.1) * Math.PI))), 13.0) * 0.55;
+          var w = fbm(x / 56 + tid * 4.3, y / 56 + tid * 2.1, 223, 6, 4);
+          var wFine = fbm(x / 18, y / 18, 227, 10, 2);
+          var v1 = Math.pow(clamp01(1.0 - Math.abs(Math.sin((x / S * 2.4 + y / S * 1.9 + w * 2.8 + tid) * Math.PI))), 7.5);
+          var v2 = Math.pow(clamp01(1.0 - Math.abs(Math.sin((x / S * 1.1 - y / S * 2.6 + w * 2.1) * Math.PI))), 12.0) * 0.65;
           var idx = y * S + x, i = idx * 4;
           if (grout) {
-            A[i] = 166; A[i + 1] = 165; A[i + 2] = 162; A[i + 3] = 255;
-            R[i] = R[i + 1] = R[i + 2] = 228; R[i + 3] = 255;
-            H[idx] = 0.20;
+            var gs = 0.85 + (wFine - 0.5) * 0.24;
+            A[i] = clamp255(142 * gs); A[i + 1] = clamp255(140 * gs); A[i + 2] = clamp255(136 * gs); A[i + 3] = 255;
+            R[i] = R[i + 1] = R[i + 2] = 236; R[i + 3] = 255;
+            H[idx] = 0.12;
           } else {
-            var base = 228 - (v1 + v2) * 62 + (w - 0.5) * 14 + (tid - 0.5) * 6;
-            A[i] = clamp255(base); A[i + 1] = clamp255(base - (v1 + v2) * 2); A[i + 2] = clamp255(base + 4); A[i + 3] = 255;
-            R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.24 + (v1 + v2) * 0.08) * 255); R[i + 3] = 255;
-            H[idx] = 0.86 - (v1 + v2) * 0.04;
+            var base = 222 - (v1 + v2) * 72 + (w - 0.5) * 18 + (tid - 0.5) * 14;
+            A[i] = clamp255(base); A[i + 1] = clamp255(base - (v1 + v2) * 3); A[i + 2] = clamp255(base + 3); A[i + 3] = 255;
+            var damp = clamp01(0.16 + (wFine - 0.5) * 0.16 + (v1 + v2) * 0.12);
+            R[i] = R[i + 1] = R[i + 2] = clamp255(damp * 255); R[i + 3] = 255;
+            H[idx] = 0.86 - (v1 + v2) * 0.05;
           }
         }
       }
     });
 
-    // 8. Glossy Hand-Glazed Subway Tile (512px — subtle variation, clean soft grout)
-    T.subway = makePBRSet(C, 512, 2.2, maxAniso, function (S, A, R, H) {
+    // 8. Glossy Hand-Glazed Subway Tile (512px — organic glaze ripple, subtle color variation, textured grout)
+    T.subway = makePBRSet(C, 512, 2.5, maxAniso, function (S, A, R, H) {
       var rows = 10, rh = S / rows, cols = 5, cw = S / cols;
       for (var y = 0; y < S; y++) {
         var r = Math.floor(y / rh), ry = (y % rh) / rh;
@@ -355,83 +370,90 @@
         for (var x = 0; x < S; x++) {
           var sx = (x + shift) % S;
           var cx = (sx % cw) / cw;
-          var grout = ry < 0.055 || ry > 0.945 || cx < 0.025 || cx > 0.975;
+          var grout = ry < 0.062 || ry > 0.938 || cx < 0.028 || cx > 0.972;
           var idx = y * S + x, i = idx * 4;
           if (grout) {
-            A[i] = 178; A[i + 1] = 176; A[i + 2] = 170; A[i + 3] = 255;
-            R[i] = R[i + 1] = R[i + 2] = 232; R[i + 3] = 255;
-            H[idx] = 0.16;
+            var gm = 0.86 + (hash2(x, y, 247) - 0.5) * 0.16;
+            A[i] = clamp255(158 * gm); A[i + 1] = clamp255(155 * gm); A[i + 2] = clamp255(149 * gm); A[i + 3] = 255;
+            R[i] = R[i + 1] = R[i + 2] = 238; R[i + 3] = 255;
+            H[idx] = 0.12;
           } else {
-            var bev = clamp01(Math.min(ry - 0.055, 0.945 - ry, cx - 0.025, 0.975 - cx) * 16);
-            var wv = (fbm(x / 36, y / 36, 239, 6, 2) - 0.5) * 0.045;
-            var t = (hash2(Math.floor(sx / cw), r, 241) - 0.5) * 8;
-            var s = 234 + t + wv * 40;
-            A[i] = clamp255(s); A[i + 1] = clamp255(s - 1); A[i + 2] = clamp255(s - 5); A[i + 3] = 255;
-            R[i] = R[i + 1] = R[i + 2] = 48; R[i + 3] = 255;
-            H[idx] = 0.48 + bev * 0.46 + wv;
+            var bev = clamp01(Math.min(ry - 0.062, 0.938 - ry, cx - 0.028, 0.972 - cx) * 15);
+            var wv = (fbm(x / 32, y / 32, 239, 6, 3) - 0.5) * 0.065;
+            var t = (hash2(Math.floor(sx / cw), r, 241) - 0.5) * 14;
+            var s = 230 + t + wv * 48;
+            A[i] = clamp255(s); A[i + 1] = clamp255(s - 2); A[i + 2] = clamp255(s - 7); A[i + 3] = 255;
+            R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.14 + Math.abs(wv) * 1.4) * 255); R[i + 3] = 255;
+            H[idx] = 0.44 + bev * 0.50 + wv;
           }
         }
       }
     });
 
-    // 9. Calacatta Gold Quartz Countertop (512px — bold organic readable veins!)
-    T.quartz = makePBRSet(C, 512, 0.5, maxAniso, function (S, A, R, H) {
+    // 9. Calacatta Gold Quartz Countertop (512px — crisp veining + micro crystal flecks + subtle use sheen)
+    T.quartz = makePBRSet(C, 512, 0.65, maxAniso, function (S, A, R, H) {
       for (var y = 0; y < S; y++) {
         for (var x = 0; x < S; x++) {
           var w = fbm(x / 72, y / 72, 257, 6, 4);
-          var w2 = fbm(x / 24, y / 24, 263, 12, 3);
-          var v1 = Math.pow(clamp01(1 - Math.abs(Math.sin((x / S * 2.2 - y / S * 1.3 + w * 2.8 + w2 * 0.28) * Math.PI))), 7.5);
-          var v2 = Math.pow(clamp01(1 - Math.abs(Math.sin((x / S * 0.8 + y / S * 2.1 + w * 2.1) * Math.PI))), 11.0) * 0.82;
+          var w2 = fbm(x / 20, y / 20, 263, 12, 3);
+          var v1 = Math.pow(clamp01(1 - Math.abs(Math.sin((x / S * 2.2 - y / S * 1.3 + w * 2.9 + w2 * 0.34) * Math.PI))), 7.0);
+          var v2 = Math.pow(clamp01(1 - Math.abs(Math.sin((x / S * 0.8 + y / S * 2.1 + w * 2.2) * Math.PI))), 10.5) * 0.88;
           var gold = clamp01(fbm(x / 48, y / 48, 269, 6, 2) * 1.6 - 0.35);
+          var microUse = fbm(x / 36, y / 36, 273, 6, 2);
+          var fleck = (hash2(x, y, 275) - 0.5) * 6;
           var idx = y * S + x, i = idx * 4;
-          A[i] = clamp255(240 - v1 * 76 - v2 * (42 - gold * 12));
-          A[i + 1] = clamp255(238 - v1 * 78 - v2 * (48 + gold * 2));
-          A[i + 2] = clamp255(234 - v1 * 72 - v2 * (56 + gold * 22));
+          A[i] = clamp255(238 - v1 * 88 - v2 * (48 - gold * 14) + fleck);
+          A[i + 1] = clamp255(235 - v1 * 90 - v2 * (54 + gold * 2) + fleck);
+          A[i + 2] = clamp255(230 - v1 * 84 - v2 * (62 + gold * 24) + fleck);
           A[i + 3] = 255;
-          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.12 + v1 * 0.06) * 255); R[i + 3] = 255;
-          H[idx] = 0.85 - v1 * 0.04;
+          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.08 + v1 * 0.08 + microUse * 0.12) * 255); R[i + 3] = 255;
+          H[idx] = 0.85 - v1 * 0.06;
         }
       }
     });
 
-    // 10. Brushed Driveway Concrete (512px)
-    T.concrete = makePBRSet(C, 512, 1.8, maxAniso, function (S, A, R, H) {
+    // 10. Weathered Driveway Concrete (512px — aggregate flecks, hairline micro-cracks, broom texture)
+    T.concrete = makePBRSet(C, 512, 2.1, maxAniso, function (S, A, R, H) {
       for (var y = 0; y < S; y++) {
         for (var x = 0; x < S; x++) {
-          var n = fbm(x / 64, y / 64, 271, 8, 4);
-          var micro = fbm(x / 12, y / 12, 277, 16, 2);
-          var broom = (hash2(x >> 1, y, 281) - 0.5) * 0.03;
-          var speck = (hash2(x, y, 293) - 0.5) * 0.06;
-          var s = 0.88 + (n - 0.5) * 0.16 + (micro - 0.5) * 0.08 + broom + speck;
+          var n = fbm(x / 58, y / 58, 271, 8, 4);
+          var micro = fbm(x / 10, y / 10, 277, 16, 2);
+          var stain = clamp01((fbm(x / 96, y / 48, 289, 4, 3) - 0.58) * 2.2) * 0.18;
+          var crackW = fbm(x / 40, y / 40, 291, 6, 3);
+          var crack = Math.abs(Math.sin((x / S * 1.4 + y / S * 0.8 + crackW * 2.4) * Math.PI)) < 0.008 ? 0.25 : 0.0;
+          var broom = (hash2(x >> 1, y, 281) - 0.5) * 0.04;
+          var speck = (hash2(x, y, 293) - 0.5) * 0.085;
+          var s = (0.88 + (n - 0.5) * 0.20 + (micro - 0.5) * 0.10 + broom + speck) * (1.0 - stain - crack);
           var idx = y * S + x, i = idx * 4;
-          A[i] = clamp255(172 * s); A[i + 1] = clamp255(169 * s); A[i + 2] = clamp255(162 * s); A[i + 3] = 255;
-          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.86 + (n - 0.5) * 0.1) * 255); R[i + 3] = 255;
-          H[idx] = clamp01(0.5 + (n - 0.5) * 0.22 + micro * 0.1 + speck);
+          A[i] = clamp255(166 * s); A[i + 1] = clamp255(163 * s); A[i + 2] = clamp255(155 * s); A[i + 3] = 255;
+          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.84 + (n - 0.5) * 0.14 - stain * 0.25) * 255); R[i + 3] = 255;
+          H[idx] = clamp01((0.5 + (n - 0.5) * 0.24 + micro * 0.12 + speck) * (1.0 - crack * 1.4));
         }
       }
     });
 
-    // 11. Realistic Natural Lawn Turf (512px — ZERO checkerboard/stripes! Organic olive/sage/fescue breakup!)
-    T.lawn = makePBRSet(C, 512, 3.0, maxAniso, function (S, A, R, H) {
+    // 11. Realistic Natural Lawn Turf (1024px — ZERO checkerboard! Organic olive/fescue/clover/thatch patches!)
+    T.lawn = makePBRSet(C, 1024, 3.3, maxAniso, function (S, A, R, H) {
       for (var y = 0; y < S; y++) {
         for (var x = 0; x < S; x++) {
-          var macro = fbm(x / 88, y / 88, 307, 4, 4);
-          var patch = fbm(x / 34, y / 34, 311, 8, 3);
-          var tuft = fbm(x / 10, y / 10, 317, 16, 2);
+          var macro = fbm(x / 180, y / 180, 307, 4, 4);
+          var patch = fbm(x / 64, y / 64, 311, 8, 3);
+          var tuft = fbm(x / 16, y / 16, 317, 16, 3);
           var blade = hash2(x, y, 313);
-          var dry = clamp01((macro - 0.50) * 1.9 + (patch - 0.5) * 0.45);
-          var dark = clamp01((0.46 - macro) * 1.6);
-          var rBase = lerp(84, 118, dry) - dark * 16;
-          var gBase = lerp(102, 112, dry) - dark * 14;
-          var bBase = lerp(60, 62, dry) - dark * 10;
-          var s = 0.78 + tuft * 0.30 + (blade - 0.5) * 0.24 + (patch - 0.5) * 0.14;
+          var dry = clamp01((macro - 0.48) * 2.1 + (patch - 0.5) * 0.55);
+          var dark = clamp01((0.45 - macro) * 1.8);
+          var clover = clamp01((patch - 0.62) * 3.0) * 0.35;
+          var rBase = lerp(78, 122, dry) - dark * 18 - clover * 10;
+          var gBase = lerp(96, 108, dry) - dark * 14 + clover * 8;
+          var bBase = lerp(54, 58, dry) - dark * 11 - clover * 6;
+          var s = 0.74 + tuft * 0.34 + (blade - 0.5) * 0.28 + (patch - 0.5) * 0.18;
           var idx = y * S + x, i = idx * 4;
           A[i] = clamp255(rBase * s);
           A[i + 1] = clamp255(gBase * s);
           A[i + 2] = clamp255(bBase * s);
           A[i + 3] = 255;
-          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.90 + (blade - 0.5) * 0.08) * 255); R[i + 3] = 255;
-          H[idx] = clamp01(0.28 + tuft * 0.42 + blade * 0.30);
+          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.88 + (blade - 0.5) * 0.10) * 255); R[i + 3] = 255;
+          H[idx] = clamp01(0.24 + tuft * 0.46 + blade * 0.30);
         }
       }
     });
@@ -472,36 +494,37 @@
       }
     });
 
-    // 14. Tactile Woven Bouclé Fabric (256px)
-    T.boucle = makePBRSet(C, 256, 3.2, maxAniso, function (S, A, R, H) {
+    // 14. Tactile Woven Bouclé Fabric (512px — coarse slub yarn clusters, seam breakup & crease shadows)
+    T.boucle = makePBRSet(C, 512, 3.6, maxAniso, function (S, A, R, H) {
       for (var y = 0; y < S; y++) {
         for (var x = 0; x < S; x++) {
-          var wx = Math.sin(x * 0.9) * 0.5 + 0.5, wy = Math.sin(y * 0.9) * 0.5 + 0.5;
-          var loop = (wx * wy) * 0.55 + hash2(x >> 1, y >> 1, 359) * 0.45;
-          var n = fbm(x / 24, y / 24, 367, 8, 2);
-          var s = 0.88 + (loop - 0.5) * 0.18 + (n - 0.5) * 0.08;
+          var wx = Math.sin(x * 0.65) * 0.5 + 0.5, wy = Math.sin(y * 0.65) * 0.5 + 0.5;
+          var loop = (wx * wy) * 0.48 + hash2(x >> 1, y >> 1, 359) * 0.36 + hash2(x, y, 361) * 0.16;
+          var n = fbm(x / 36, y / 36, 367, 8, 3);
+          var wear = fbm(x / 96, y / 96, 371, 4, 2);
+          var s = 0.84 + (loop - 0.5) * 0.24 + (n - 0.5) * 0.12 + (wear - 0.5) * 0.08;
           var idx = y * S + x, i = idx * 4;
-          A[i] = clamp255(228 * s); A[i + 1] = clamp255(221 * s); A[i + 2] = clamp255(208 * s); A[i + 3] = 255;
-          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.93 + (1 - loop) * 0.06) * 255); R[i + 3] = 255;
-          H[idx] = clamp01(loop);
+          A[i] = clamp255(218 * s); A[i + 1] = clamp255(209 * s); A[i + 2] = clamp255(194 * s); A[i + 3] = 255;
+          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.86 + (1 - loop) * 0.12) * 255); R[i + 3] = 255;
+          H[idx] = clamp01(loop * 0.78 + n * 0.22);
         }
       }
     });
 
-    // 15. Quilted Waffle-Weave Linen (256px — tactile bedding & pillows!)
-    T.linen = makePBRSet(C, 256, 2.8, maxAniso, function (S, A, R, H) {
+    // 15. Lived-In Slub Linen & Organic Wrinkle Creases (512px)
+    T.linen = makePBRSet(C, 512, 3.2, maxAniso, function (S, A, R, H) {
       for (var y = 0; y < S; y++) {
         for (var x = 0; x < S; x++) {
-          var warp = ((x % 4) === 0 ? 1 : 0) * 0.5 + ((y % 4) === 0 ? 1 : 0) * 0.5;
-          var qx = Math.sin((x / S) * Math.PI * 16), qy = Math.sin((y / S) * Math.PI * 16);
-          var quilt = clamp01(1.0 - Math.abs(qx * qy)) * 0.14;
-          var slub = fbm(x / 32, y / 8, 379, 6, 2) * 0.5 + fbm(x / 8, y / 32, 389, 6, 2) * 0.5;
-          var crease = fbm(x / 40, y / 40, 397, 6, 3);
-          var s = 0.88 + (warp - 0.5) * 0.10 + (slub - 0.5) * 0.10 + (crease - 0.5) * 0.12 - quilt * 0.45;
+          var warp = ((x % 3) === 0 ? 1 : 0) * 0.5 + ((y % 3) === 0 ? 1 : 0) * 0.5;
+          var slub = fbm(x / 48, y / 10, 379, 6, 3) * 0.5 + fbm(x / 10, y / 48, 389, 6, 3) * 0.5;
+          var crease1 = fbm(x / 54, y / 34, 397, 6, 4);
+          var crease2 = Math.abs(Math.sin((x / S * 2.5 + y / S * 1.4 + crease1 * 2.6) * Math.PI));
+          var foldDip = Math.pow(clamp01(1.0 - crease2), 3.0) * 0.24;
+          var s = 0.86 + (warp - 0.5) * 0.12 + (slub - 0.5) * 0.14 + (crease1 - 0.5) * 0.16 - foldDip;
           var idx = y * S + x, i = idx * 4;
-          A[i] = clamp255(232 * s); A[i + 1] = clamp255(228 * s); A[i + 2] = clamp255(220 * s); A[i + 3] = 255;
-          R[i] = R[i + 1] = R[i + 2] = 238; R[i + 3] = 255;
-          H[idx] = clamp01(0.32 + warp * 0.25 + crease * 0.28 + (1 - quilt * 3.0) * 0.22);
+          A[i] = clamp255(228 * s); A[i + 1] = clamp255(223 * s); A[i + 2] = clamp255(214 * s); A[i + 3] = 255;
+          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.86 + (1 - warp) * 0.10 + foldDip * 0.2) * 255); R[i + 3] = 255;
+          H[idx] = clamp01(0.36 + warp * 0.22 + crease1 * 0.28 - foldDip * 0.8);
         }
       }
     });
@@ -512,9 +535,9 @@
         for (var x = 0; x < S; x++) {
           var chip = fbm(x / 18, y / 6, 401, 10, 3);
           var speck = hash2(x, y, 409);
-          var s = 0.62 + chip * 0.58 + (speck - 0.5) * 0.24;
+          var s = 0.60 + chip * 0.62 + (speck - 0.5) * 0.26;
           var idx = y * S + x, i = idx * 4;
-          A[i] = clamp255(74 * s); A[i + 1] = clamp255(52 * s); A[i + 2] = clamp255(36 * s); A[i + 3] = 255;
+          A[i] = clamp255(70 * s); A[i + 1] = clamp255(49 * s); A[i + 2] = clamp255(34 * s); A[i + 3] = 255;
           R[i] = R[i + 1] = R[i + 2] = 244; R[i + 3] = 255;
           H[idx] = clamp01(chip * 0.7 + speck * 0.3);
         }
@@ -522,21 +545,22 @@
     });
 
     // 17. Rich Walnut Furniture Grain (512px)
-    T.walnut = makePBRSet(C, 512, 1.4, maxAniso, function (S, A, R, H) {
+    T.walnut = makePBRSet(C, 512, 1.65, maxAniso, function (S, A, R, H) {
       for (var y = 0; y < S; y++) {
         for (var x = 0; x < S; x++) {
-          var g = fbm(x / 22, y / 120, 421, 4, 4);
+          var g = fbm(x / 20, y / 120, 421, 4, 4);
+          var fine = fbm(x / 6, y / 44, 429, 8, 2);
           var ring = Math.sin((x / S * 9 + g * 4.4) * Math.PI) * 0.5 + 0.5;
-          var s = 0.76 + ring * 0.30 + (g - 0.5) * 0.16;
+          var s = 0.74 + ring * 0.32 + (g - 0.5) * 0.18 + (fine - 0.5) * 0.08;
           var idx = y * S + x, i = idx * 4;
-          A[i] = clamp255(98 * s); A[i + 1] = clamp255(68 * s); A[i + 2] = clamp255(46 * s); A[i + 3] = 255;
-          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.32 + (1 - ring) * 0.08) * 255); R[i + 3] = 255;
-          H[idx] = clamp01(0.6 + (ring - 0.5) * 0.16);
+          A[i] = clamp255(94 * s); A[i + 1] = clamp255(64 * s); A[i + 2] = clamp255(42 * s); A[i + 3] = 255;
+          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.28 + (1 - ring) * 0.12 + (fine - 0.5) * 0.08) * 255); R[i + 3] = 255;
+          H[idx] = clamp01(0.6 + (ring - 0.5) * 0.20 + (fine - 0.5) * 0.06);
         }
       }
     });
 
-    // 18. Vintage Woven Area Rugs (512px)
+    // 18. Vintage Distressed Woven Area Rugs (512px — real faded traffic wear + woven pile + roughness map!)
     var makeRugTex = function (baseHex, accentHex, borderHex, seed) {
       var S = 512;
       var c = document.createElement('canvas'); c.width = c.height = S;
@@ -545,7 +569,8 @@
       ctx.strokeStyle = borderHex; ctx.lineWidth = 28; ctx.strokeRect(28, 28, S - 56, S - 56);
       ctx.strokeStyle = accentHex; ctx.lineWidth = 5; ctx.strokeRect(56, 56, S - 112, S - 112);
       ctx.strokeStyle = borderHex; ctx.lineWidth = 3; ctx.strokeRect(72, 72, S - 144, S - 144);
-      ctx.strokeStyle = accentHex; ctx.globalAlpha = 0.32; ctx.lineWidth = 3;
+      // Center medallion & kilim diamonds
+      ctx.strokeStyle = accentHex; ctx.globalAlpha = 0.36; ctx.lineWidth = 3;
       for (var gy = 96; gy < S - 96; gy += 64) {
         for (var gx = 96; gx < S - 96; gx += 64) {
           ctx.beginPath();
@@ -553,50 +578,80 @@
           ctx.lineTo(gx, gy + 26); ctx.lineTo(gx - 26, gy); ctx.closePath(); ctx.stroke();
         }
       }
+      ctx.globalAlpha = 0.22; ctx.fillStyle = borderHex;
+      ctx.beginPath(); ctx.arc(S * 0.5, S * 0.5, 58, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1.0;
       var img = ctx.getImageData(0, 0, S, S), d = img.data;
+      var cR = document.createElement('canvas'); cR.width = cR.height = S;
+      var ctxR = cR.getContext('2d'); var imgR = ctxR.createImageData(S, S); var rd = imgR.data;
       var h = new Float32Array(S * S);
       for (var y = 0; y < S; y++) {
         for (var x = 0; x < S; x++) {
-          var pile = hash2(x, y, seed) * 0.6 + ((x + y) % 2) * 0.4;
-          var worn = fbm(x / 64, y / 64, seed + 13, 8, 3);
-          var f = 0.85 + (pile - 0.5) * 0.14 + (worn - 0.5) * 0.18;
-          var i = (y * S + x) * 4;
-          d[i] = clamp255(d[i] * f); d[i + 1] = clamp255(d[i + 1] * f); d[i + 2] = clamp255(d[i + 2] * f);
-          h[y * S + x] = pile * 0.6 + worn * 0.4;
+          var pile = hash2(x, y, seed) * 0.55 + ((x + y) % 2) * 0.45;
+          var worn = fbm(x / 54, y / 54, seed + 13, 8, 3);
+          var distCtr = Math.hypot((x / S - 0.5) * 1.15, (y / S - 0.5) * 1.35);
+          var traffic = clamp01(1.0 - distCtr * 1.65) * 0.24;
+          var f = 0.80 + (pile - 0.5) * 0.18 + (worn - 0.5) * 0.22 + traffic * 0.30;
+          var idx = y * S + x, i = idx * 4;
+          d[i] = clamp255(d[i] * f + traffic * 26);
+          d[i + 1] = clamp255(d[i + 1] * f + traffic * 24);
+          d[i + 2] = clamp255(d[i + 2] * f + traffic * 22);
+          var rgh = clamp255(clamp01(0.92 - traffic * 0.10 + (1 - pile) * 0.06) * 255);
+          rd[i] = rd[i + 1] = rd[i + 2] = rgh; rd[i + 3] = 255;
+          h[idx] = clamp01(pile * 0.58 + worn * 0.42 - traffic * 0.25);
         }
       }
       ctx.putImageData(img, 0, 0);
+      ctxR.putImageData(imgR, 0, 0);
       return {
         map: makeTex(C, c, true, 1, 1, maxAniso, true),
-        normalMap: makeTex(C, heightToNormalCanvas(h, S, S, 1.8), false, 1, 1, maxAniso, true),
+        normalMap: makeTex(C, heightToNormalCanvas(h, S, S, 2.2), false, 1, 1, maxAniso, true),
+        roughnessMap: makeTex(C, cR, false, 1, 1, maxAniso, true),
       };
     };
 
-    // Soft radial contact shadow decal (zero extra shadow passes -> 60 FPS!)
+    // Soft radial contact shadow decal (rich core AO -> zero extra shadow passes -> 60 FPS!)
     var sc = document.createElement('canvas'); sc.width = sc.height = 128;
     var sctx = sc.getContext('2d');
-    var sg = sctx.createRadialGradient(64, 64, 8, 64, 64, 62);
-    sg.addColorStop(0, 'rgba(18,14,10,0.46)');
-    sg.addColorStop(0.55, 'rgba(18,14,10,0.22)');
-    sg.addColorStop(1, 'rgba(18,14,10,0.0)');
+    var sg = sctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    sg.addColorStop(0, 'rgba(14,10,7,0.62)');
+    sg.addColorStop(0.45, 'rgba(14,10,7,0.34)');
+    sg.addColorStop(0.78, 'rgba(14,10,7,0.10)');
+    sg.addColorStop(1, 'rgba(14,10,7,0.0)');
     sctx.fillStyle = sg; sctx.fillRect(0, 0, 128, 128);
     M.contactShadow = new C.Std({
       map: makeTex(C, sc, true, 1, 1, maxAniso, true),
       transparent: true, depthWrite: false, roughness: 1.0, metalness: 0.0,
     });
 
-    // Subtle painted woodgrain texture for sage Shaker cabinets & navy vanity
-    T.cabinetPaint = makePBRSet(C, 256, 0.7, maxAniso, function (S, A, R, H) {
+    // Painted woodgrain texture for sage Shaker cabinets & navy vanity (subtle wood pores + edge wear)
+    T.cabinetPaint = makePBRSet(C, 512, 0.95, maxAniso, function (S, A, R, H) {
       for (var y = 0; y < S; y++) {
         for (var x = 0; x < S; x++) {
-          var g = fbm(x / 18, y / 96, 487, 4, 3);
-          var brush = (hash2(x >> 2, y, 491) - 0.5) * 0.02;
-          var s = 0.96 + (g - 0.5) * 0.06 + brush;
+          var g = fbm(x / 20, y / 110, 487, 4, 4);
+          var patina = fbm(x / 64, y / 64, 493, 4, 2);
+          var brush = (hash2(x >> 2, y, 491) - 0.5) * 0.032;
+          var s = 0.93 + (g - 0.5) * 0.10 + (patina - 0.5) * 0.06 + brush;
           var idx = y * S + x, i = idx * 4;
-          A[i] = A[i + 1] = A[i + 2] = clamp255(245 * s); A[i + 3] = 255;
-          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.36 + (g - 0.5) * 0.08) * 255); R[i + 3] = 255;
-          H[idx] = clamp01(0.5 + (g - 0.5) * 0.16 + brush);
+          A[i] = A[i + 1] = A[i + 2] = clamp255(238 * s); A[i + 3] = 255;
+          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.32 + (g - 0.5) * 0.12 + (patina - 0.5) * 0.08) * 255); R[i + 3] = 255;
+          H[idx] = clamp01(0.5 + (g - 0.5) * 0.22 + brush);
+        }
+      }
+    });
+
+    // 19. Brushed Vertical Stainless Steel (512px — directional metallic grain for fridge, range, hood)
+    T.stainless = makePBRSet(C, 512, 0.85, maxAniso, function (S, A, R, H) {
+      for (var y = 0; y < S; y++) {
+        for (var x = 0; x < S; x++) {
+          var grain = (hash2(x, y >> 3, 503) - 0.5) * 0.075;
+          var streak = fbm(x / 4, y / 128, 509, 8, 2);
+          var smudge = fbm(x / 72, y / 72, 521, 4, 2);
+          var s = 0.94 + grain + (streak - 0.5) * 0.08;
+          var idx = y * S + x, i = idx * 4;
+          A[i] = clamp255(198 * s); A[i + 1] = clamp255(202 * s); A[i + 2] = clamp255(208 * s); A[i + 3] = 255;
+          R[i] = R[i + 1] = R[i + 2] = clamp255(clamp01(0.18 + (smudge - 0.5) * 0.14 + Math.abs(grain) * 0.6) * 255); R[i + 3] = 255;
+          H[idx] = clamp01(0.5 + grain * 1.4 + (streak - 0.5) * 0.20);
         }
       }
     });
@@ -649,66 +704,83 @@
     M.boardBatten = makeMat(C, setRepeat(T.boardBatten, 2.4, 1.4), { roughness: 1.0, normalScale: 0.95 });
     M.stone = makeMat(C, setRepeat(T.stone, 1.3, 1.0), { roughness: 1.0, normalScale: 1.15 });
     M.stoneFound = makeMat(C, setRepeat(T.stone, 4.2, 0.4), { roughness: 1.0, normalScale: 1.1 });
-    M.oakFloor = makeMat(C, setRepeat(T.oakFloor, 4.6, 3.8), { roughness: 1.0, normalScale: 0.48 });
-    M.drywall = makeMat(C, setRepeat(T.drywall, 3.5, 1.8), { roughness: 1.0, normalScale: 0.25, color: 0xece6db });
-    M.drywallBed = makeMat(C, setRepeat(T.drywall, 3.0, 1.8), { roughness: 1.0, normalScale: 0.25, color: 0xd0d6d0 });
-    M.drywallBath = makeMat(C, setRepeat(T.drywall, 3.0, 1.8), { roughness: 1.0, normalScale: 0.25, color: 0xdce1e0 });
-    M.ceiling = makeMat(C, setRepeat(T.drywall, 4.5, 3.8), { roughness: 1.0, normalScale: 0.18, color: 0xf4f0e8 });
-    M.carrara = makeMat(C, setRepeat(T.carraraTile, 3.2, 2.6), { roughness: 0.85, normalScale: 0.4 });
-    M.subway = makeMat(C, setRepeat(T.subway, 2.6, 1.4), { roughness: 0.85, normalScale: 0.65 });
-    M.subwayShower = makeMat(C, setRepeat(T.subway, 1.8, 2.2), { roughness: 0.85, normalScale: 0.68 });
-    M.quartz = makeMat(C, setRepeat(T.quartz, 1.4, 0.9), { roughness: 0.85, normalScale: 0.14 });
-    M.concrete = makeMat(C, setRepeat(T.concrete, 2.0, 4.2), { roughness: 1.0, normalScale: 0.7 });
-    M.flagstone = makeMat(C, setRepeat(T.stone, 0.8, 0.8), { color: 0xa4aab0, roughness: 0.9, normalScale: 0.85 });
-    M.lawn = makeMat(C, setRepeat(T.lawn, 9.5, 9.5), { roughness: 1.0, normalScale: 1.05 });
-    M.lawnFar = makeMat(C, setRepeat(T.lawn, 28, 28), { color: 0x869076, roughness: 1.0, normalScale: 0.45 });
-    M.cedar = makeMat(C, setRepeat(T.cedar, 3.0, 2.4), { roughness: 1.0, normalScale: 0.85 });
-    M.cedarFence = makeMat(C, setRepeat(T.fenceWood, 1.0, 1.5), { color: 0xf4eee6, roughness: 1.0, normalScale: 0.95 });
-    M.mulch = makeMat(C, setRepeat(T.mulch, 3.5, 1.8), { roughness: 1.0, normalScale: 1.25 });
-    M.walnut = makeMat(C, setRepeat(T.walnut, 1.4, 1.4), { roughness: 1.0, normalScale: 0.42 });
-    M.whiteOak = makeMat(C, setRepeat(T.oakFloor, 1.4, 1.2), { color: 0xd8c29e, roughness: 1.0, normalScale: 0.36 });
+    M.oakFloor = makeMat(C, setRepeat(T.oakFloor, 3.8, 3.2), { roughness: 1.0, normalScale: 0.58 });
+    M.drywall = makeMat(C, setRepeat(T.drywall, 3.5, 1.8), { roughness: 1.0, normalScale: 0.28, color: 0xe7e0d4 });
+    M.drywallBed = makeMat(C, setRepeat(T.drywall, 3.0, 1.8), { roughness: 1.0, normalScale: 0.28, color: 0xc9d0c9 });
+    M.drywallBath = makeMat(C, setRepeat(T.drywall, 3.0, 1.8), { roughness: 1.0, normalScale: 0.28, color: 0xd5dbd9 });
+    M.ceiling = makeMat(C, setRepeat(T.drywall, 4.5, 3.8), { roughness: 1.0, normalScale: 0.20, color: 0xede8df });
+    M.carrara = makeMat(C, setRepeat(T.carraraTile, 3.2, 2.6), { roughness: 1.0, normalScale: 0.50 });
+    M.subway = makeMat(C, setRepeat(T.subway, 2.6, 1.4), { roughness: 1.0, normalScale: 0.78 });
+    M.subwayShower = makeMat(C, setRepeat(T.subway, 1.8, 2.2), { roughness: 1.0, normalScale: 0.82 });
+    M.quartz = makeMat(C, setRepeat(T.quartz, 1.4, 0.9), { roughness: 1.0, normalScale: 0.18 });
+    M.concrete = makeMat(C, setRepeat(T.concrete, 2.0, 4.2), { roughness: 1.0, normalScale: 0.82 });
+    M.flagstone = makeMat(C, setRepeat(T.stone, 0.8, 0.8), { color: 0x9fa5ab, roughness: 0.92, normalScale: 0.95 });
+    M.lawn = makeMat(C, setRepeat(T.lawn, 5.5, 5.5), { roughness: 1.0, normalScale: 1.15 });
+    M.lawnFar = makeMat(C, setRepeat(T.lawn, 22, 22), { color: 0x828c72, roughness: 1.0, normalScale: 0.48 });
+    M.cedar = makeMat(C, setRepeat(T.cedar, 3.0, 2.4), { roughness: 1.0, normalScale: 0.92 });
+    M.cedarFence = makeMat(C, setRepeat(T.fenceWood, 1.0, 1.5), { color: 0xf2ece3, roughness: 1.0, normalScale: 1.0 });
+    M.mulch = makeMat(C, setRepeat(T.mulch, 3.5, 1.8), { roughness: 1.0, normalScale: 1.32 });
+    M.walnut = makeMat(C, setRepeat(T.walnut, 1.4, 1.4), { roughness: 1.0, normalScale: 0.48 });
+    M.whiteOak = makeMat(C, setRepeat(T.oakFloor, 1.2, 1.0), { color: 0xd8c19c, roughness: 1.0, normalScale: 0.42 });
 
-    M.trim = new C.Std({ color: 0xefebe4, roughness: 0.36, metalness: 0.0 });
-    M.doorWhite = new C.Std({ color: 0xebe6de, roughness: 0.38, metalness: 0.0 });
-    M.frontDoor = new C.Std({ color: 0x243645, roughness: 0.32, metalness: 0.04 });
-    M.sageCabinet = makeMat(C, setRepeat(T.cabinetPaint, 1.0, 1.0), { color: 0x677969, roughness: 1.0, normalScale: 0.35 });
-    M.sageCabinetGap = new C.Std({ color: 0x3b483d, roughness: 0.72, metalness: 0.0 });
-    M.navyVanity = makeMat(C, setRepeat(T.cabinetPaint, 1.0, 1.0), { color: 0x324450, roughness: 1.0, normalScale: 0.35 });
-    M.gutter = new C.Std({ color: 0x3c4146, roughness: 0.42, metalness: 0.55 });
-    M.fascia = new C.Std({ color: 0xe6e0d6, roughness: 0.42, metalness: 0.0 });
-    M.blackMetal = new C.Std({ color: 0x1b1e22, roughness: 0.34, metalness: 0.85 });
-    M.brass = new C.Std({ color: 0xd4a454, roughness: 0.22, metalness: 0.94 });
-    M.stainless = new C.Std({ color: 0xc2c6ca, roughness: 0.26, metalness: 0.92 });
-    M.porcelain = new C.Std({ color: 0xf4f4f0, roughness: 0.14, metalness: 0.0, side: DOUBLE_SIDE });
+    M.trim = new C.Std({ color: 0xece7de, roughness: 0.34, metalness: 0.0 });
+    M.doorWhite = new C.Std({ color: 0xe8e2d8, roughness: 0.36, metalness: 0.0 });
+    M.frontDoor = new C.Std({ color: 0x223342, roughness: 0.30, metalness: 0.05 });
+    M.sageCabinet = makeMat(C, setRepeat(T.cabinetPaint, 1.0, 1.0), { color: 0x627464, roughness: 1.0, normalScale: 0.42 });
+    M.sageCabinetGap = new C.Std({ color: 0x2b362d, roughness: 0.78, metalness: 0.0 });
+    M.navyVanity = makeMat(C, setRepeat(T.cabinetPaint, 1.0, 1.0), { color: 0x2c3e4a, roughness: 1.0, normalScale: 0.42 });
+    M.gutter = new C.Std({ color: 0x383d42, roughness: 0.40, metalness: 0.58 });
+    M.fascia = new C.Std({ color: 0xe4ded4, roughness: 0.44, metalness: 0.0 });
+    M.blackMetal = new C.Std({ color: 0x191c20, roughness: 0.32, metalness: 0.86 });
+    M.brass = new C.Std({ color: 0xd4a454, roughness: 0.20, metalness: 0.94 });
+    M.stainless = makeMat(C, setRepeat(T.stainless, 1.0, 1.0), { color: 0xd6dade, roughness: 1.0, metalness: 0.90, normalScale: 0.35 });
+    M.porcelain = new C.Std({ color: 0xf2f2ed, roughness: 0.12, metalness: 0.0, side: DOUBLE_SIDE });
     M.terracotta = new C.Std({ color: 0xb06042, roughness: 0.84, metalness: 0.0 });
     M.terracottaPot = new C.Std({ color: 0xb46a49, roughness: 0.78, metalness: 0.0 });
-    // Procedural silvered-glass interior reflection so mirrors never render as black rectangles
-    var mc = document.createElement('canvas'); mc.width = 256; mc.height = 256;
+    // Realistic silvered-glass mirror depicting bright opposite interior wall, subway wainscot, frosted window & specular sheen
+    var mc = document.createElement('canvas'); mc.width = 512; mc.height = 256;
     var mctx = mc.getContext('2d');
-    var mg = mctx.createLinearGradient(0, 0, 256, 256);
-    mg.addColorStop(0.0, '#d8e4ec');
-    mg.addColorStop(0.28, '#eaf0f3');
-    mg.addColorStop(0.54, '#cdd6da');
-    mg.addColorStop(0.76, '#b6c1c4');
-    mg.addColorStop(1.0, '#9fa9ac');
-    mctx.fillStyle = mg; mctx.fillRect(0, 0, 256, 256);
-    // Soft diagonal window-reflection sheen + warm ceiling bounce
-    var mr = mctx.createLinearGradient(20, 0, 190, 240);
-    mr.addColorStop(0.0, 'rgba(255,252,244,0.0)');
-    mr.addColorStop(0.32, 'rgba(255,252,244,0.34)');
-    mr.addColorStop(0.46, 'rgba(255,255,255,0.52)');
-    mr.addColorStop(0.56, 'rgba(255,255,255,0.08)');
-    mr.addColorStop(1.0, 'rgba(255,255,255,0.0)');
-    mctx.fillStyle = mr; mctx.fillRect(0, 0, 256, 256);
-    mctx.fillStyle = 'rgba(255,248,236,0.22)'; mctx.fillRect(168, 34, 58, 72);
+    var mg = mctx.createLinearGradient(0, 0, 0, 256);
+    mg.addColorStop(0.0, '#9ba6ad');
+    mg.addColorStop(0.18, '#8a959c');
+    mg.addColorStop(0.50, '#7c878e');
+    mg.addColorStop(0.84, '#929da4');
+    mg.addColorStop(1.0, '#737d84');
+    mctx.fillStyle = mg; mctx.fillRect(0, 0, 512, 256);
+    // Subtle opposite subway-tile & frosted window reflection bands
+    mctx.fillStyle = 'rgba(225,232,235,0.42)';
+    mctx.fillRect(0, 142, 512, 114);
+    mctx.strokeStyle = 'rgba(135,144,150,0.22)'; mctx.lineWidth = 2;
+    for (var mry = 150; mry < 252; mry += 16) {
+      mctx.beginPath(); mctx.moveTo(0, mry); mctx.lineTo(512, mry); mctx.stroke();
+    }
+    // Reflected window daylight pane + soft shower glass vertical highlight
+    var wg = mctx.createLinearGradient(180, 40, 285, 136);
+    wg.addColorStop(0, 'rgba(232,244,252,0.78)');
+    wg.addColorStop(1, 'rgba(196,220,238,0.52)');
+    mctx.fillStyle = wg; mctx.fillRect(195, 42, 96, 84);
+    mctx.strokeStyle = 'rgba(245,248,250,0.55)'; mctx.lineWidth = 4;
+    mctx.strokeRect(195, 42, 96, 84);
+    // Warm sconce bokeh & clean diagonal specular glass sheen
+    var sgGlow = mctx.createRadialGradient(418, 92, 4, 418, 92, 46);
+    sgGlow.addColorStop(0, 'rgba(255,240,205,0.55)');
+    sgGlow.addColorStop(1, 'rgba(255,240,205,0.0)');
+    mctx.fillStyle = sgGlow; mctx.fillRect(360, 40, 120, 110);
+    var mr = mctx.createLinearGradient(40, 0, 420, 256);
+    mr.addColorStop(0.0, 'rgba(255,255,255,0.02)');
+    mr.addColorStop(0.38, 'rgba(255,255,255,0.22)');
+    mr.addColorStop(0.50, 'rgba(255,255,255,0.34)');
+    mr.addColorStop(0.62, 'rgba(255,255,255,0.04)');
+    mr.addColorStop(1.0, 'rgba(0,0,0,0.06)');
+    mctx.fillStyle = mr; mctx.fillRect(0, 0, 512, 256);
     var mirrorTex = makeTex(C, mc, true, 1, 1, maxAniso, true);
     M.mirror = new C.Std({
       map: mirrorTex,
       color: 0xffffff,
-      roughness: 0.08,
-      metalness: 0.28,
-      emissive: 0x3b444a,
-      emissiveIntensity: 0.24,
+      roughness: 0.04,
+      metalness: 0.72,
+      emissive: 0x3a444a,
+      emissiveIntensity: 0.16,
     });
     M.bookA = new C.Std({ color: 0x455664, roughness: 0.82 });
     M.bookB = new C.Std({ color: 0x93533d, roughness: 0.82 });
@@ -830,14 +902,53 @@
     var aoc = document.createElement('canvas'); aoc.width = 16; aoc.height = 128;
     var actx = aoc.getContext('2d');
     var ag = actx.createLinearGradient(0, 0, 0, 128);
-    ag.addColorStop(0.0, 'rgba(20,16,12,0.0)');
-    ag.addColorStop(0.65, 'rgba(20,16,12,0.10)');
-    ag.addColorStop(1.0, 'rgba(20,16,12,0.34)');
+    ag.addColorStop(0.0, 'rgba(14,10,8,0.0)');
+    ag.addColorStop(0.58, 'rgba(14,10,8,0.14)');
+    ag.addColorStop(1.0, 'rgba(14,10,8,0.44)');
     actx.fillStyle = ag; actx.fillRect(0, 0, 16, 128);
     M.aoStrip = new C.Std({
       map: makeTex(C, aoc, true, 1, 1, maxAniso, true),
       transparent: true, depthWrite: false, roughness: 1.0, metalness: 0.0, side: DOUBLE_SIDE,
     });
+
+    // Subtle lived-in driveway tire-wear tracks (longitudinal, not circular spots) & bathroom wet-tile gloss decals
+    var ost = document.createElement('canvas'); ost.width = 128; ost.height = 128;
+    var octx = ost.getContext('2d');
+    var og = octx.createLinearGradient(0, 0, 128, 0);
+    og.addColorStop(0.0, 'rgba(34,30,26,0.0)');
+    og.addColorStop(0.28, 'rgba(34,30,26,0.075)');
+    og.addColorStop(0.50, 'rgba(34,30,26,0.105)');
+    og.addColorStop(0.72, 'rgba(34,30,26,0.075)');
+    og.addColorStop(1.0, 'rgba(34,30,26,0.0)');
+    octx.fillStyle = og; octx.fillRect(0, 0, 128, 128);
+    M.oilStain = new C.Std({
+      map: makeTex(C, ost, true, 1, 1, maxAniso, true),
+      transparent: true, depthWrite: false, roughness: 0.45, metalness: 0.0,
+    });
+    var dmp = document.createElement('canvas'); dmp.width = 128; dmp.height = 128;
+    var dctx = dmp.getContext('2d');
+    var dg = dctx.createRadialGradient(64, 64, 6, 64, 64, 58);
+    dg.addColorStop(0, 'rgba(185,208,220,0.28)');
+    dg.addColorStop(0.65, 'rgba(185,208,220,0.10)');
+    dg.addColorStop(1, 'rgba(185,208,220,0.0)');
+    dctx.fillStyle = dg; dctx.fillRect(0, 0, 128, 128);
+    M.dampSpot = new C.Std({
+      map: makeTex(C, dmp, true, 1, 1, maxAniso, true),
+      transparent: true, depthWrite: false, roughness: 0.04, metalness: 0.22,
+    });
+
+    // Extra realistic lived-in fabric, accessory & ceramic materials
+    M.charredWood = new C.Std({ color: 0x241d19, roughness: 0.94, metalness: 0.0 });
+    M.ashBed = new C.Std({ color: 0x625e5a, roughness: 0.98, metalness: 0.0 });
+    M.foldedDenim = makeMat(C, setRepeat(T.linen, 3.0, 3.0), { color: 0x3f5266, roughness: 0.92, normalScale: 0.85 });
+    M.cottonThrow = makeMat(C, setRepeat(T.boucle, 3.5, 3.5), { color: 0xc8bca8, roughness: 0.96, normalScale: 1.1 });
+    M.ceramicMug = new C.Std({ color: 0xd8cfc2, roughness: 0.22, metalness: 0.04 });
+    M.amberGlass = new C.Std({ color: 0x8e4c1a, roughness: 0.14, metalness: 0.08, transparent: true, opacity: 0.84 });
+    M.oliveGlass = new C.Std({ color: 0x455835, roughness: 0.16, metalness: 0.08, transparent: true, opacity: 0.86 });
+    M.copperAccent = new C.Std({ color: 0xc4774d, roughness: 0.24, metalness: 0.90 });
+    M.slipperFelt = makeMat(C, setRepeat(T.boucle, 2.5, 2.5), { color: 0x6d6860, roughness: 0.96, normalScale: 0.9 });
+    M.showerEdge = new C.Std({ color: 0x769496, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.72 });
+    M.leafDry = new C.Std({ color: 0x9b7444, roughness: 0.86, side: DOUBLE_SIDE });
 
     // Soft warm sunlit window floor patch decal (instant architectural photography warmth!)
     var spc = document.createElement('canvas'); spc.width = 256; spc.height = 256;
@@ -850,41 +961,54 @@
     M.sunPatch = new C.Std({
       map: makeTex(C, spc, true, 1, 1, maxAniso, true),
       transparent: true, depthWrite: false, roughness: 1.0, metalness: 0.0,
-      emissive: 0xffe4ad, emissiveIntensity: 0.65,
+      emissive: 0xffe4ad, emissiveIntensity: 0.55,
     });
 
-    M.boucle = makeMat(C, setRepeat(T.boucle, 4.2, 4.2), { color: 0xeae1d4, roughness: 1.0, normalScale: 1.15 });
-    M.linenOat = makeMat(C, setRepeat(T.linen, 3.5, 3.5), { color: 0xddd3c4, roughness: 1.0, normalScale: 1.1 });
-    M.linenWhite = makeMat(C, setRepeat(T.linen, 4.0, 4.0), { color: 0xeeebe4, roughness: 1.0, normalScale: 0.9 });
-    M.linenSage = makeMat(C, setRepeat(T.linen, 3.2, 3.2), { color: 0x768572, roughness: 1.0, normalScale: 1.2 });
-    M.linenTerracotta = makeMat(C, setRepeat(T.linen, 2.8, 2.8), { color: 0xa66248, roughness: 1.0, normalScale: 1.05 });
-    M.linenNavy = makeMat(C, setRepeat(T.linen, 2.8, 2.8), { color: 0x354655, roughness: 1.0, normalScale: 1.05 });
-    M.leather = new C.Std({ color: 0x754428, roughness: 0.36, metalness: 0.04 });
-    M.curtain = makeMat(C, setRepeat(T.linen, 2.4, 5.0), { color: 0xe8e2d6, roughness: 0.92, normalScale: 0.65, side: DOUBLE_SIDE });
-    M.livingRug = makeMat(C, makeRugTex('#dbd2c2', '#869084', '#a89c8a', 461), { roughness: 0.96, normalScale: 1.0 });
-    M.bedRug = makeMat(C, makeRugTex('#dcd7ce', '#8f9896', '#b0a89b', 479), { roughness: 0.96, normalScale: 0.95 });
-    M.artCoastal = new C.Std({ map: makeArtCanvas('coastal'), roughness: 0.58 });
-    M.artBotanical = new C.Std({ map: makeArtCanvas('botanical'), roughness: 0.58 });
-    M.tvScreen = new C.Std({ map: makeArtCanvas('tv'), roughness: 0.12, metalness: 0.25, emissive: 0x1e1c1a, emissiveIntensity: 0.35 });
+    M.boucle = makeMat(C, setRepeat(T.boucle, 4.4, 4.4), { color: 0xe4dacb, roughness: 1.0, normalScale: 1.25 });
+    M.linenOat = makeMat(C, setRepeat(T.linen, 3.6, 3.6), { color: 0xd9cebe, roughness: 1.0, normalScale: 1.25 });
+    M.linenWhite = makeMat(C, setRepeat(T.linen, 4.2, 4.2), { color: 0xebe7de, roughness: 1.0, normalScale: 1.05 });
+    M.linenSage = makeMat(C, setRepeat(T.linen, 3.4, 3.4), { color: 0x6f7f6b, roughness: 1.0, normalScale: 1.32 });
+    M.linenTerracotta = makeMat(C, setRepeat(T.linen, 3.0, 3.0), { color: 0xa25e44, roughness: 1.0, normalScale: 1.15 });
+    M.linenNavy = makeMat(C, setRepeat(T.linen, 3.0, 3.0), { color: 0x334453, roughness: 1.0, normalScale: 1.15 });
+    M.leather = new C.Std({ color: 0x734226, roughness: 0.34, metalness: 0.05 });
+    M.curtain = makeMat(C, setRepeat(T.linen, 2.4, 5.2), { color: 0xe3dcd0, roughness: 0.92, normalScale: 0.85, side: DOUBLE_SIDE });
+    M.livingRug = makeMat(C, makeRugTex('#d5cbb9', '#7d887b', '#9e917d', 461), { roughness: 1.0, normalScale: 1.18 });
+    M.bedRug = makeMat(C, makeRugTex('#d6d0c6', '#848e8c', '#a79e90', 479), { roughness: 1.0, normalScale: 1.12 });
+    M.artCoastal = new C.Std({ map: makeArtCanvas('coastal'), roughness: 0.56 });
+    M.artBotanical = new C.Std({ map: makeArtCanvas('botanical'), roughness: 0.56 });
+    M.tvScreen = new C.Std({ map: makeArtCanvas('tv'), roughness: 0.10, metalness: 0.25, emissive: 0x161412, emissiveIntensity: 0.22 });
 
-    M.lampShade = new C.Std({ color: 0xffecd0, roughness: 0.85, emissive: 0xffbf72, emissiveIntensity: 1.15, side: DOUBLE_SIDE });
-    M.warmBulb = new C.Std({ color: 0xfff2d8, roughness: 0.18, emissive: 0xffc87e, emissiveIntensity: 2.2 });
-    M.ledStrip = new C.Std({ color: 0xfff0d4, roughness: 0.18, emissive: 0xffcc88, emissiveIntensity: 1.85 });
-    M.lanternGlass = new C.Std({ color: 0xffecc4, roughness: 0.16, emissive: 0xffc06a, emissiveIntensity: 1.75, transparent: true, opacity: 0.88 });
+    M.lampShade = new C.Std({ color: 0xffe8c6, roughness: 0.88, emissive: 0xffb866, emissiveIntensity: 1.05, side: DOUBLE_SIDE });
+    M.warmBulb = new C.Std({ color: 0xfff0d2, roughness: 0.18, emissive: 0xffc678, emissiveIntensity: 2.1 });
+    M.ledStrip = new C.Std({ color: 0xffedd0, roughness: 0.18, emissive: 0xffc882, emissiveIntensity: 1.65 });
+    M.lanternGlass = new C.Std({ color: 0xffeac0, roughness: 0.16, emissive: 0xffbe64, emissiveIntensity: 1.65, transparent: true, opacity: 0.88 });
 
     var Phys = (window.__SKY_THREE__ && window.__SKY_THREE__.Physical) || C.Std;
     M.glass = new Phys({
-      color: 0xb6d2e0, roughness: 0.04, metalness: 0.18,
-      transparent: true, opacity: 0.34, side: DOUBLE_SIDE, depthWrite: false,
+      color: 0xaecad8, roughness: 0.04, metalness: 0.20,
+      transparent: true, opacity: 0.36, side: DOUBLE_SIDE, depthWrite: false,
     });
     if ('clearcoat' in M.glass) { M.glass.clearcoat = 1.0; M.glass.clearcoatRoughness = 0.03; }
+    // Shower glass with subtle steam/droplet roughness variation & visible architectural reflections
+    var shC = document.createElement('canvas'); shC.width = 256; shC.height = 256;
+    var shCtx = shC.getContext('2d'); var shImg = shCtx.createImageData(256, 256);
+    for (var sy = 0; sy < 256; sy++) {
+      var steam = clamp01((sy / 256 - 0.15) * 0.9);
+      for (var sx = 0; sx < 256; sx++) {
+        var drop = hash2(sx >> 1, sy >> 1, 607) > 0.93 ? 0.28 : 0.0;
+        var si = (sy * 256 + sx) * 4;
+        var sr = clamp255(clamp01(0.05 + steam * 0.14 + drop * 0.32) * 255);
+        shImg.data[si] = shImg.data[si + 1] = shImg.data[si + 2] = sr; shImg.data[si + 3] = 255;
+      }
+    }
+    shCtx.putImageData(shImg, 0, 0);
     M.showerGlass = new Phys({
-      color: 0xcfe4ec, roughness: 0.04, metalness: 0.12,
-      transparent: true, opacity: 0.24, side: DOUBLE_SIDE, depthWrite: false,
+      color: 0xbcd8e0, roughness: 0.85, roughnessMap: makeTex(C, shC, false, 1, 1, maxAniso, true), metalness: 0.22,
+      transparent: true, opacity: 0.30, side: DOUBLE_SIDE, depthWrite: false,
     });
-    if ('clearcoat' in M.showerGlass) { M.showerGlass.clearcoat = 1.0; M.showerGlass.clearcoatRoughness = 0.03; }
+    if ('clearcoat' in M.showerGlass) { M.showerGlass.clearcoat = 1.0; M.showerGlass.clearcoatRoughness = 0.04; }
     M.frostedGlass = new Phys({
-      color: 0xdce8ec, roughness: 0.52, metalness: 0.0,
+      color: 0xd6e4e8, roughness: 0.50, metalness: 0.04,
       transparent: true, opacity: 0.68, side: DOUBLE_SIDE,
     });
     return M;
@@ -910,23 +1034,23 @@
       }
       if (!envTex) return null;
       var intensityMap = {
-        mirror: 1.25, glass: 1.65, showerGlass: 1.45, frostedGlass: 0.72,
-        brass: 1.45, stainless: 1.28, darkSteel: 1.15, espressoBody: 1.25, blackMetal: 1.05, gutter: 0.85,
-        quartz: 0.65, carrara: 0.52, subway: 0.55, subwayShower: 0.55, porcelain: 0.78, ceramicSage: 0.80,
-        tvScreen: 0.85, leather: 0.52, frontDoor: 0.58, sageCabinet: 0.42, navyVanity: 0.48,
-        oakFloor: 0.34, walnut: 0.40, whiteOak: 0.34, trim: 0.28, doorWhite: 0.28,
-        siding: 0.24, boardBatten: 0.22, shingle: 0.20, shinglePorch: 0.20, stone: 0.22, stoneFound: 0.22,
-        cedar: 0.24, cedarFence: 0.20, concrete: 0.20, concreteReal: 0.22, sidewalkReal: 0.22, asphaltReal: 0.26,
-        drywall: 0.16, drywallBed: 0.16, drywallBath: 0.18, ceiling: 0.18,
-        lawn: 0.14, lawnFar: 0.12, mulch: 0.12, boucle: 0.14, linenOat: 0.14, linenWhite: 0.15,
-        linenSage: 0.14, linenTerracotta: 0.14, linenNavy: 0.14, livingRug: 0.12, bedRug: 0.12,
+        mirror: 2.20, glass: 1.85, showerGlass: 1.75, frostedGlass: 0.72,
+        brass: 1.55, stainless: 1.45, copperAccent: 1.45, darkSteel: 1.15, espressoBody: 1.25, blackMetal: 1.05, gutter: 0.85,
+        quartz: 0.72, carrara: 0.62, subway: 0.62, subwayShower: 0.62, porcelain: 0.82, ceramicSage: 0.80, ceramicMug: 0.75,
+        tvScreen: 0.90, leather: 0.54, frontDoor: 0.58, sageCabinet: 0.40, navyVanity: 0.46,
+        oakFloor: 0.38, walnut: 0.42, whiteOak: 0.34, trim: 0.26, doorWhite: 0.26,
+        siding: 0.22, boardBatten: 0.20, shingle: 0.18, shinglePorch: 0.18, stone: 0.20, stoneFound: 0.20,
+        cedar: 0.22, cedarFence: 0.18, concrete: 0.18, concreteReal: 0.20, sidewalkReal: 0.20, asphaltReal: 0.24,
+        drywall: 0.11, drywallBed: 0.11, drywallBath: 0.12, ceiling: 0.10,
+        lawn: 0.12, lawnFar: 0.10, mulch: 0.10, boucle: 0.12, linenOat: 0.12, linenWhite: 0.13,
+        linenSage: 0.12, linenTerracotta: 0.12, linenNavy: 0.12, livingRug: 0.10, bedRug: 0.10,
       };
       Object.keys(M).forEach(function (k) {
         var mat = M[k];
         if (!mat || !mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial && typeof mat.envMapIntensity !== 'number') return;
-        if (k === 'contactShadow' || k === 'aoStrip' || k === 'sunPatch' || k === 'lampShade' || k === 'warmBulb' || k === 'ledStrip' || k === 'edisonBulb') return;
+        if (k === 'contactShadow' || k === 'aoStrip' || k === 'sunPatch' || k === 'oilStain' || k === 'lampShade' || k === 'warmBulb' || k === 'ledStrip' || k === 'edisonBulb') return;
         mat.envMap = envTex;
-        mat.envMapIntensity = intensityMap[k] !== undefined ? intensityMap[k] : 0.40;
+        mat.envMapIntensity = intensityMap[k] !== undefined ? intensityMap[k] : 0.38;
         mat.needsUpdate = true;
       });
       return envTex;
@@ -962,8 +1086,8 @@
     return geo;
   };
 
-  NS.makePillow = function (C, w, h, d, segs) {
-    var s = segs || 10;
+  NS.makePillow = function (C, w, h, d, segs, seed) {
+    var s = segs || 10, sd = seed || 0;
     var geo = new C.Box(w, h, d, s, s, 4);
     var pos = geo.getAttribute('position');
     var hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
@@ -972,8 +1096,33 @@
       var nx = x / hw, ny = y / hh, nz = z / hd;
       var puff = Math.cos(nx * Math.PI * 0.48) * Math.cos(ny * Math.PI * 0.48);
       var waist = 1.0 - 0.14 * Math.pow(nx * ny, 2);
-      var pinch = 0.18 + 0.88 * Math.pow(Math.max(0, puff), 0.72);
-      pos.setXYZ(i, x * waist, y * waist, nz * hd * pinch);
+      var crease = sd ? (Math.sin(nx * 4.5 + ny * 3.1 + sd) * 0.065 * puff) : 0;
+      var dent = sd ? (-Math.exp(-(nx * nx * 2.4 + (ny + 0.1) * (ny + 0.1) * 2.6)) * 0.16) : 0;
+      var pinch = 0.18 + 0.88 * Math.pow(Math.max(0, puff), 0.72) + crease + dent;
+      pos.setXYZ(i, x * waist, y * waist, nz * hd * Math.max(0.12, pinch));
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  // Sculpted sofa cushion with piped edge welt & subtle center sit-impression sag
+  NS.makeCushion = function (C, w, h, d, segs, seed) {
+    var s = segs || 8, sd = seed || 1.1;
+    var geo = new C.Box(w, h, d, s, 4, s);
+    var pos = geo.getAttribute('position');
+    var hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
+    for (var i = 0; i < pos.count; i++) {
+      var x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      var nx = x / hw, ny = y / hh, nz = z / hd;
+      var rx = Math.max(0, Math.abs(nx) - 0.78) / 0.22;
+      var rz = Math.max(0, Math.abs(nz) - 0.78) / 0.22;
+      var edge = Math.min(1, Math.hypot(rx, rz));
+      var sitSag = (ny > 0) ? -Math.exp(-(nx * nx * 1.9 + nz * nz * 1.9)) * 0.022 : 0;
+      var wrinkle = Math.sin(nx * 5.2 + nz * 4.1 + sd) * 0.005 * (1 - edge);
+      var pip = edge > 0.75 && Math.abs(ny) > 0.65 ? 0.006 : 0;
+      var roundY = y * (1.0 - edge * edge * 0.28) + sitSag + wrinkle + (ny > 0 ? pip : -pip);
+      pos.setXYZ(i, x * (1.0 - edge * 0.02), roundY, z * (1.0 - edge * 0.02));
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
@@ -1049,32 +1198,36 @@
     return geo;
   };
 
-  NS.makeCurtainPanel = function (C, w, h, pleats, depth) {
-    var geo = new C.Plane(w, h, 24, 10);
-    var pos = geo.getAttribute('position'), dp = depth || 0.055;
+  NS.makeCurtainPanel = function (C, w, h, pleats, depth, seed) {
+    var geo = new C.Plane(w, h, 26, 12);
+    var pos = geo.getAttribute('position'), dp = depth || 0.055, sd = seed || 0.7;
     for (var i = 0; i < pos.count; i++) {
       var x = pos.getX(i), y = pos.getY(i);
       var u = (x / w) + 0.5, v = 1.0 - ((y / h) + 0.5);
-      var flare = 0.72 + 0.35 * v;
-      pos.setXYZ(i, x * (1 + 0.06 * v), y, Math.sin(u * Math.PI * 2 * (pleats || 4.5)) * dp * flare);
+      var flare = 0.72 + 0.36 * v;
+      var jitter = Math.sin(u * 13.0 + v * 5.0 + sd) * 0.012 * v;
+      pos.setXYZ(i, x * (1 + 0.07 * v) + jitter * 0.4, y, Math.sin(u * Math.PI * 2 * (pleats || 4.5) + sd * 0.3) * dp * flare + jitter);
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
     return geo;
   };
 
-  NS.makeDrapedCloth = function (C, w, d, drop, folds) {
-    var geo = new C.Plane(w, d, 24, 18);
+  NS.makeDrapedCloth = function (C, w, d, drop, folds, seed) {
+    var geo = new C.Plane(w, d, 28, 22);
     geo.rotateX(-Math.PI * 0.5);
-    var pos = geo.getAttribute('position');
+    var pos = geo.getAttribute('position'), sd = seed || 0.0;
     for (var i = 0; i < pos.count; i++) {
       var x = pos.getX(i), z = pos.getZ(i);
       var nx = x / (w * 0.5), nz = z / (d * 0.5);
       var edge = Math.max(Math.abs(nx), Math.abs(nz));
-      var dy = Math.sin(x * (folds || 5.2)) * 0.018 + Math.cos(z * 3.4) * 0.014;
-      if (edge > 0.76) {
-        var t = (edge - 0.76) / 0.24;
-        dy -= t * t * drop + Math.sin(x * 9.0 + z * 7.0) * 0.01 * t;
+      var dy = Math.sin(x * (folds || 5.2) + z * 1.8 + sd) * 0.020 + Math.cos(z * 3.8 - x * 2.1 + sd * 1.7) * 0.016;
+      if (sd) {
+        dy += Math.sin(x * 11.3 + z * 9.7 + sd * 2.3) * 0.008;
+      }
+      if (edge > 0.74) {
+        var t = (edge - 0.74) / 0.26;
+        dy -= t * t * drop + Math.sin(x * 9.0 + z * 7.0 + sd) * 0.015 * t;
       }
       pos.setY(i, dy);
     }

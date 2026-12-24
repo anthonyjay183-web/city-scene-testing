@@ -118,9 +118,9 @@ f6a82bf02d5bf608595daf043910b307bd04c5a1f73bffaf1883fab9b966633c       101628  a
 71be9c1c67c2fa7e0b32778b3df3342bc87eba2145a03beef85412c025a4b509       291836  assets/grass/grass_seed.glb
 125420d83a45e47162849fdfd2e8b1d7ca59257f9fd5419f0fa5515094b60152       676076  assets/grass/grass_tall.glb
 fa5ffd6fd2a83c755a46817a124afef7c41d7c4fbc289d404bf62fa346c6db51      1216328  assets/grass/meadow_weeds.glb
-16e693b8d2ad191047fae28b14b2015bc4de7b35f9bc2b4cb8cb9ad93adc8623        62842  assets/house/house-core.js
-6626d2e4ff151f560af9cfa2d308f4992def53e47e07f04ecb125dee67254188        48446  assets/house/house-exterior.js
-f821ba468bee9530084dde0d69ec62b81a1aaa512524e318bd90013e93bac220        56936  assets/house/house-interior.js
+55dd03745ee4e960566bf91cba6e1e3177f7303c934688354c2c45223130cdce        73176  assets/house/house-core.js
+b9cc98b088c3f1cb77386dc542f7530e74f46077fc880e8272a1d0fa3989ce3f        52770  assets/house/house-exterior.js
+a74be755f06169bc5fca76a363f6f1a4e88764babef4f47f454d34d8b7c41cd0        72778  assets/house/house-interior.js
 994346d3a9a55b84e72b0ed0b9df15cf30db7feda5977cfb71acbe1e4ecfb1c2     15979841  assets/models-data.js
 6156e96d89723295dcbd6c510bfe9d7a080513a7d76926507cba36c23546b31c      1133632  assets/trees/fir_sapling.glb
 735c449cbe809d87af31f09f49cb5882de08906e6eb05d897e35079639c8cdd8       252180  assets/trees/fir_sapling_lod.glb

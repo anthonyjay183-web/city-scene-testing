@@ -203,12 +203,18 @@
     Core.addMesh(root, C, Core.makeBeveledBox(C, 160, 0.14, 0.24, 0.02, 2), M.concreteReal, 0, 0.05, 22.9, 0, 0, 0, false, true);
     Core.addMesh(root, C, new C.Box(160, 0.05, 1.5), M.sidewalkReal, 0, 0.03, 20.6, 0, 0, 0, false, true);
 
-    // Driveway (east-front side, real scanned concrete048 PBR slabs with expansion joints)
+    // Driveway (east-front side, real scanned concrete048 PBR slabs with expansion joints + subtle weathered tire/oil stains)
     var drvW = 4.6;
     for (var ds = 0; ds < 5; ds++) {
       var dz = 21.8 - ds * 3.1;
       var slab = Core.addMesh(root, C, Core.makeBeveledBox(C, drvW, 0.06, 3.04, 0.012, 2), M.concreteReal, 9.8, 0.025, dz, 0, 0, 0, false, true);
       slab.receiveShadow = true;
+      if (ds > 0 && ds < 4) {
+        var stL = new C.Mesh(new C.Plane(0.62, 3.04), M.oilStain);
+        stL.rotation.x = -Math.PI * 0.5; stL.position.set(8.98, 0.058, dz); root.add(stL);
+        var stR = new C.Mesh(new C.Plane(0.62, 3.04), M.oilStain);
+        stR.rotation.x = -Math.PI * 0.5; stR.position.set(10.62, 0.058, dz); root.add(stR);
+      }
     }
     // Walkway from sidewalk to front porch steps (+X = -0.35)
     var walkPts = [
@@ -223,9 +229,10 @@
       Core.addMesh(root, C, Core.makeBeveledBox(C, 1.15, 0.055, 0.85, 0.018, 2), M.flagstone, 4.2 + sp * 1.25, 0.025, 11.4, 0, 0, 0, false, true);
     }
 
-    // Curbside Craftsman Mailbox (chamfered cap collar + brushed charcoal housing)
+    // Curbside Craftsman Mailbox + grounding shadow
     var mbGroup = new C.Group();
     mbGroup.position.set(2.4, 0, 21.8);
+    Core.addContactShadow(root, C, M, 2.4, 0.012, 21.8, 0.72, 0.72);
     Core.addMesh(mbGroup, C, Core.makeBeveledBox(C, 0.14, 1.34, 0.14, 0.014, 2), M.trim, 0, 0.67, 0, 0, 0, 0, true, true);
     Core.addMesh(mbGroup, C, Core.makeBeveledBox(C, 0.19, 0.05, 0.19, 0.012, 2), M.trim, 0, 1.35, 0, 0, 0, 0, true, true);
     Core.addMesh(mbGroup, C, Core.makeBeveledBox(C, 0.12, 0.11, 0.56, 0.012, 2), M.trim, 0, 1.12, 0.22, 0, 0, 0, true, true);
@@ -585,13 +592,37 @@
     Core.addMesh(lanternG, C, new C.Box(0.22, 0.03, 0.22), M.blackMetal, 0, -0.28, 0, 0, 0, 0, false, false);
     root.add(lanternG);
 
-    // Porch rocking-style accent armchair & ceramic planter flanking front steps
+    // Porch lounge armchair, outdoor side table + mug, & ceramic planters flanking front steps (with contact shadows!)
+    Core.addContactShadow(root, C, M, -0.35, FLOOR_Y + 0.008, HD + 0.52, 1.12, 0.68);
     [-1.95, 1.25].forEach(function (px, idx) {
+      Core.addContactShadow(root, C, M, px, FLOOR_Y + 0.008, HD + 2.25, 0.68, 0.68);
       var potGeo = Core.makeLathe(C, [[0.16, 0], [0.22, 0.34], [0.24, 0.42], [0.22, 0.44], [0.19, 0.44]], 20);
       Core.addMesh(root, C, potGeo, M.terracottaPot, px, FLOOR_Y, HD + 2.25, 0, 0, 0, true, true);
       addShrub(root, C, Core, M, px, HD + 2.25, 0.28, 0.44, M.leafSage, idx * 2.1);
       root.children[root.children.length - 1].position.y = FLOOR_Y + 0.36;
     });
+    // Lived-in Porch Craftsman Adirondack Lounge Chair + Side Table + Coffee Mug
+    var pch = new C.Group();
+    pch.position.set(3.85, FLOOR_Y, HD + 1.45);
+    pch.rotation.y = -0.32;
+    Core.addContactShadow(root, C, M, 3.85, FLOOR_Y + 0.008, HD + 1.45, 0.98, 1.02);
+    Core.addMesh(pch, C, Core.makeBeveledBox(C, 0.68, 0.07, 0.68, 0.02, 2), M.cedar, 0, 0.34, 0, -0.10, 0, 0, true, true);
+    Core.addMesh(pch, C, Core.makeBeveledBox(C, 0.64, 0.09, 0.62, 0.025, 3), M.linenOat, 0, 0.40, 0.01, -0.10, 0, 0, false, true);
+    Core.addMesh(pch, C, Core.makeBeveledBox(C, 0.66, 0.68, 0.06, 0.018, 2), M.cedar, 0, 0.68, -0.32, -0.26, 0, 0, true, true);
+    Core.addMesh(pch, C, Core.makePillow(C, 0.42, 0.28, 0.13, 6, 2.9), M.linenSage, 0.02, 0.54, -0.18, -0.25, 0.08, 0, false, true);
+    [[-0.36, 0], [0.36, 0]].forEach(function (arm) {
+      Core.addMesh(pch, C, Core.makeBeveledBox(C, 0.10, 0.05, 0.72, 0.01, 2), M.cedar, arm[0], 0.56, 0.02, 0, 0, 0, true, true);
+      Core.addMesh(pch, C, Core.makeBeveledBox(C, 0.07, 0.56, 0.07, 0.008, 2), M.cedar, arm[0], 0.28, 0.28, 0, 0, 0, true, true);
+      Core.addMesh(pch, C, Core.makeBeveledBox(C, 0.07, 0.56, 0.07, 0.008, 2), M.cedar, arm[0], 0.28, -0.28, 0, 0, 0, true, true);
+    });
+    root.add(pch);
+    // Porch side table + coffee mug
+    Core.addContactShadow(root, C, M, 4.78, FLOOR_Y + 0.008, HD + 1.55, 0.52, 0.52);
+    Core.addMesh(root, C, Core.makeLathe(C, [[0.14,0],[0.20,0.44],[0.22,0.46]], 16), M.cedarFence, 4.78, FLOOR_Y, HD + 1.55, 0, 0, 0, true, true);
+    Core.addMesh(root, C, Core.makeLathe(C, [[0.036,0],[0.039,0.085]], 12), M.ceramicMug, 4.76, FLOOR_Y + 0.46, HD + 1.54, 0, 0, 0, false, true);
+    // Porch eave soffit crevice occlusion & porch deck edge grounding shadow
+    Core.addCornerAO(root, C, M, -0.35, 2.86, HD + 0.02, 13.4, 0.34, Math.PI, true);
+    Core.addContactShadow(root, C, M, -0.35, 0.012, HD + 3.25, 3.2, 1.35);
 
     // ---- 9. Rear Cedar Deck, Stairs, Outdoor Dining Set & Privacy Fence ----
     var dkW = 10.6, dkD = 4.2, dkZ = -HD - dkD * 0.5;
@@ -604,7 +635,8 @@
     for (var rst = 0; rst < 2; rst++) {
       Core.addMesh(root, C, Core.makeBeveledBox(C, 2.4, 0.18, 0.34, 0.014, 2), M.cedar, -0.6, 0.24 - rst * 0.18, -HD - dkD - 0.18 - rst * 0.34, 0, 0, 0, true, true);
     }
-    // Outdoor Cedar Slatted Dining Table + Runner/Vase/Lantern + 4 Shaped Chairs
+    // Outdoor Cedar Slatted Dining Table + Runner/Vase/Lantern + 4 Shaped Chairs (plus grounding shadows!)
+    Core.addContactShadow(root, C, M, -3.4, FLOOR_Y + 0.008, dkZ - 0.15, 2.65, 2.25);
     var tbl = new C.Group();
     tbl.position.set(-3.4, FLOOR_Y, dkZ - 0.15);
     Core.addMesh(tbl, C, Core.makeBeveledBox(C, 2.08, 0.055, 1.04, 0.012, 2), M.walnut, 0, 0.74, 0, 0, 0, 0, true, true);
@@ -614,7 +646,7 @@
     [[-0.86, -0.38], [0.86, -0.38], [-0.86, 0.38], [0.86, 0.38]].forEach(function (lg) {
       Core.addMesh(tbl, C, Core.makeBeveledBox(C, 0.065, 0.74, 0.065, 0.01, 2), M.blackMetal, lg[0], 0.37, lg[1], 0, 0, 0, true, true);
     });
-    [[-0.55, -0.78, 0], [0.55, -0.78, 0], [-0.55, 0.78, Math.PI], [0.55, 0.78, Math.PI]].forEach(function (ch) {
+    [[-0.55, -0.78, 0.06], [0.55, -0.78, -0.05], [-0.55, 0.78, Math.PI - 0.04], [0.55, 0.78, Math.PI + 0.08]].forEach(function (ch) {
       var cg = new C.Group();
       cg.position.set(ch[0], 0, ch[1]); cg.rotation.y = ch[2];
       Core.addMesh(cg, C, Core.makeBeveledBox(C, 0.46, 0.05, 0.44, 0.015, 2), M.linenOat, 0, 0.45, 0, 0, 0, 0, true, true);
@@ -627,6 +659,7 @@
     root.add(tbl);
     // Flanking cedar/terracotta deck planters
     [[-6.15, -HD - 3.65], [2.95, -HD - 3.65]].forEach(function (dp, pi) {
+      Core.addContactShadow(root, C, M, dp[0], FLOOR_Y + 0.008, dp[1], 0.76, 0.76);
       var pGeo = Core.makeLathe(C, [[0.18,0],[0.25,0.40],[0.27,0.46],[0.22,0.46]], 18);
       Core.addMesh(root, C, pGeo, M.terracottaPot, dp[0], FLOOR_Y, dp[1], 0, 0, 0, true, true);
       addShrub(root, C, Core, M, dp[0], dp[1], 0.36, 0.62, pi ? M.leafSage : M.leafMid, pi * 2.4 + 1.1);
@@ -690,7 +723,10 @@
           var pz = z0 + (z1 - z0) * t + nz * 0.055;
           var mat = new THREE.Matrix4();
           mat.makeRotationY(-ang);
-          mat.setPosition(px, 0.87, pz);
+          var lean = new THREE.Matrix4();
+          lean.makeRotationZ((((i * 13) % 7) - 3) * 0.005);
+          mat.multiply(lean);
+          mat.setPosition(px, 0.87 + (((i * 17) % 5) - 2) * 0.006, pz);
           fPickets.push(mat);
           fColorsArr.push(picketPal[(i * 7 + Math.round(x0 + z0)) & 5]);
         }
@@ -724,8 +760,8 @@
     addInstanced(root, C, THREE, postGeo, M.cedarFence, fPosts, true);
     addInstanced(root, C, THREE, capGeo, M.walnut, fCaps, true);
 
-    // ---- 10. Landscaping: Curved Mulch Beds, Shrubs, Flowers, Cloned GLB Trees & Ferns ----
-    // Front foundation flower beds flanking walkway
+    // ---- 10. Landscaping: Curved Mulch Beds, Shrubs, Flowers, Fallen Leaves & Cloned GLB Trees/Ferns ----
+    // Front & rear foundation flower beds + tree mulch rings + grounding shadows
     [[-4.4, 9.75, 5.4, 1.55], [3.6, 9.75, 5.2, 1.55], [-4.8, -10.8, 4.6, 1.4], [5.8, -7.2, 4.2, 1.8]].forEach(function (bed, bi) {
       var bg = new C.Group();
       bg.position.set(bed[0], 0.04, bed[1]);
@@ -736,6 +772,11 @@
         Core.addMesh(bg, C, Core.makeBeveledBox(C, 0.48, 0.16, 0.18, 0.04, 2), M.stone, sx, 0.02, bed[3] * 0.48 * (bi === 2 ? -1 : 1), 0, (sx * 0.1) % 0.06, 0, true, true);
       }
       landGroup.add(bg);
+    });
+    // Subtle worn lawn/earth patches & mulch rings beneath main trees
+    [[-10.8, 12.2, 3.2], [13.6, 11.4, 2.8], [10.6, -12.4, 3.0], [-12.2, -12.8, 3.0]].forEach(function (tr) {
+      var tRing = new C.Mesh(new C.Plane(tr[2], tr[2]), M.oilStain);
+      tRing.rotation.x = -Math.PI * 0.5; tRing.position.set(tr[0], 0.014, tr[1]); landGroup.add(tRing);
     });
 
     // Front & rear shrubs + hydrangea/lavender blooms
@@ -761,7 +802,7 @@
       addFlowerBedCluster(landGroup, C, Core, M, fc[0], fc[1], fColors[fc[2]], 1.05 + (idx % 3) * 0.14, idx * 1.1);
     });
 
-    // Natural instanced 3D grass edge tufts bordering walkway, driveway & flower beds
+    // Natural instanced 3D grass edge tufts bordering walkway, driveway, fence & flower beds + scattered dry autumn leaves
     if (THREE && THREE.Matrix4) {
       var tuftGeo = new C.Plane(0.14, 0.13, 1, 1);
       var tuftMats = [];
@@ -781,12 +822,31 @@
         pushTuft(7.40 + Math.sin(dz * 2.3) * 0.07, dz, dz * 1.8, 0.95);
         pushTuft(12.22 + Math.cos(dz * 3.0) * 0.07, dz, dz * 2.4, 0.9);
       }
+      for (var fz = -22.0; fz < 0.8; fz += 1.4) {
+        pushTuft(-17.15 + Math.sin(fz) * 0.12, fz, fz * 1.7, 1.1);
+        pushTuft(17.15 + Math.cos(fz) * 0.12, fz, fz * 2.3, 1.1);
+      }
       for (var bx = -6.8; bx < 6.4; bx += 0.72) {
         if (Math.abs(bx + 0.35) < 1.2) continue;
         pushTuft(bx, 10.6 + Math.sin(bx * 2.2) * 0.10, bx * 1.7, 1.0);
         pushTuft(bx, 10.6 + Math.sin(bx * 2.2) * 0.10, bx * 1.7 + 1.57, 0.95);
       }
       addInstanced(landGroup, C, THREE, tuftGeo, M.grassTuft, tuftMats, false);
+
+      // Scattered fallen leaves near trees, walkway, porch steps & rear lawn
+      var leafGeo = new C.Plane(0.11, 0.07, 1, 1);
+      leafGeo.rotateX(-Math.PI * 0.5);
+      var leafMats = [];
+      for (var lf = 0; lf < 48; lf++) {
+        var ang = lf * 2.39996;
+        var lx = (lf < 24) ? (-10.0 + Math.cos(ang) * 4.5) : (lf < 36 ? (-0.35 + Math.sin(ang) * 2.2) : (10.5 + Math.cos(ang) * 3.2));
+        var lz = (lf < 24) ? (12.0 + Math.sin(ang) * 4.5) : (lf < 36 ? (11.5 + lf * 0.25) : (-12.5 + Math.sin(ang) * 3.8));
+        var lm = new THREE.Matrix4();
+        lm.makeRotationY(ang);
+        lm.setPosition(lx, 0.022 + (lf % 3) * 0.004, lz);
+        leafMats.push(lm);
+      }
+      addInstanced(landGroup, C, THREE, leafGeo, M.leafDry, leafMats, false);
     }
 
     // Hero framing trees using lush Poly Haven CC0 models + Jungle Jim background perimeter

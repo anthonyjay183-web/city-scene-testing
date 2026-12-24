@@ -110,9 +110,14 @@
       Core.addMesh(g, C, Core.makeLathe(C, [[0.008,0],[0.028,0.015],[0.028,0.04],[0.008,0.055]], 10), M.brass, fx, rodY, 0, 0, 0, Math.PI * 0.5, false, false);
     });
     var panH = rodY - floorY - 0.03;
-    var panGeo = Core.makeCurtainPanel(C, 0.54, panH, 4.0, 0.045);
+    var panGeoL = Core.makeCurtainPanel(C, 0.56, panH, 4.2, 0.050, 0.7);
+    var panGeoR = Core.makeCurtainPanel(C, 0.56, panH, 4.2, 0.050, 2.5);
     [-1, 1].forEach(function (s) {
-      Core.addMesh(g, C, panGeo, M.curtain, s * (winW * 0.5 + 0.18), floorY + panH * 0.5 + 0.02, 0.02, 0, 0, 0, false, true);
+      var cx = s * (winW * 0.5 + 0.18);
+      Core.addMesh(g, C, s < 0 ? panGeoL : panGeoR, M.curtain, cx, floorY + panH * 0.5 + 0.02, 0.02, 0, 0, 0, false, true);
+      for (var ri = -2; ri <= 2; ri++) {
+        Core.addMesh(g, C, Core.makeLathe(C, [[0.022,-0.006],[0.022,0.006]], 10), M.brass, cx + ri * 0.10, rodY, 0, 0, 0, Math.PI * 0.5, false, false);
+      }
     });
     parent.add(g);
   }
@@ -129,14 +134,19 @@
     var CY = 3.68;
 
     // ==================== 1. LIVING ROOM ====================
-    // Woven Vintage Area Rug
+    // Woven Vintage Area Rug + braided fringe borders
     Core.addMesh(g, C, Core.makeBeveledBox(C, 3.85, 0.016, 2.75, 0.006, 2), M.livingRug, -4.4, FY + 0.012, 2.6, 0, 0, 0, false, true);
-    Core.addContactShadow(g, C, M, -2.4, FY + 0.023, 2.6, 1.55, 2.85);
-    Core.addContactShadow(g, C, M, -4.35, FY + 0.023, 2.6, 1.25, 1.85);
-    Core.addContactShadow(g, C, M, -4.3, FY + 0.023, 4.45, 1.05, 1.05);
-    Core.addContactShadow(g, C, M, -6.95, FY + 0.011, 2.6, 1.15, 2.5);
+    [-6.36, -2.44].forEach(function (fx) {
+      for (var fz = 1.32; fz <= 3.88; fz += 0.12) {
+        Core.addMesh(g, C, new C.Box(0.08, 0.006, 0.022), M.linenOat, fx, FY + 0.008, fz, 0, (fz * 2.1 % 0.18) - 0.09, 0, false, true);
+      }
+    });
+    Core.addContactShadow(g, C, M, -2.4, FY + 0.023, 2.6, 1.75, 3.05);
+    Core.addContactShadow(g, C, M, -4.35, FY + 0.023, 2.6, 1.35, 2.00);
+    Core.addContactShadow(g, C, M, -4.3, FY + 0.023, 4.45, 1.15, 1.15);
+    Core.addContactShadow(g, C, M, -6.95, FY + 0.011, 2.6, 1.25, 2.65);
 
-    // Hero Bouclé Sofa facing West fireplace (at x = -2.4, z = 2.6)
+    // Hero Bouclé Sofa facing West fireplace (sculpted cushions with sit-sag, piped seams & casual draped throw)
     var sofa = new C.Group();
     sofa.position.set(-2.4, FY, 2.6);
     sofa.rotation.y = -Math.PI * 0.5;
@@ -152,19 +162,20 @@
     });
     // Backrest shell
     Core.addMesh(sofa, C, Core.makeBeveledBox(C, 2.44, 0.56, 0.22, 0.05, 3), M.boucle, 0, 0.56, -0.37, -0.1, 0, 0, true, true);
-    // 3 plump seat cushions + 3 angled back cushions
-    [-0.72, 0, 0.72].forEach(function (cx) {
-      Core.addMesh(sofa, C, Core.makeBeveledBox(C, 0.70, 0.16, 0.74, 0.052, 4), M.boucle, cx, 0.40, 0.08, 0, 0, 0, true, true);
-      Core.addMesh(sofa, C, Core.makePillow(C, 0.69, 0.44, 0.20, 8), M.boucle, cx, 0.66, -0.22, -0.22, 0, 0, false, true);
+    // 3 sculpted sit-sagged seat cushions + 3 slightly varied back cushions
+    [-0.72, 0, 0.72].forEach(function (cx, ci) {
+      var seatG = Core.makeCushion ? Core.makeCushion(C, 0.70, 0.16, 0.74, 8, ci * 2.1 + 1.1) : Core.makeBeveledBox(C, 0.70, 0.16, 0.74, 0.052, 4);
+      Core.addMesh(sofa, C, seatG, M.boucle, cx, 0.40, 0.08, 0, (ci - 1) * 0.015, 0, true, true);
+      Core.addMesh(sofa, C, Core.makePillow(C, 0.69, 0.44, 0.20, 8, ci * 1.9 + 0.5), M.boucle, cx, 0.655, -0.215, -0.24 + (ci === 1 ? -0.04 : 0), (ci - 1) * 0.03, 0, false, true);
     });
-    // 4 Organic Accent Pillows
-    Core.addMesh(sofa, C, Core.makePillow(C, 0.44, 0.42, 0.15, 8), M.linenSage, -0.84, 0.63, -0.06, -0.28, 0.42, 0.08, false, true);
-    Core.addMesh(sofa, C, Core.makePillow(C, 0.38, 0.36, 0.14, 8), M.linenTerracotta, -0.62, 0.61, 0.04, -0.25, 0.28, -0.05, false, true);
-    Core.addMesh(sofa, C, Core.makePillow(C, 0.44, 0.42, 0.15, 8), M.linenNavy, 0.84, 0.63, -0.06, -0.28, -0.42, -0.08, false, true);
-    Core.addMesh(sofa, C, Core.makePillow(C, 0.36, 0.34, 0.13, 8), M.linenOat, 0.64, 0.60, 0.05, -0.22, -0.2, 0.04, false, true);
-    // Draped Throw Blanket over sofa edge
-    var throwGeo = Core.makeDrapedCloth(C, 0.68, 0.92, 0.34, 8.5);
-    Core.addMesh(sofa, C, throwGeo, M.linenOat, 0.92, 0.50, 0.12, 0.05, 0.12, 0, false, true);
+    // 4 Organic Lived-in Accent Pillows (asymmetric wrinkle seeds + natural slump)
+    Core.addMesh(sofa, C, Core.makePillow(C, 0.44, 0.42, 0.15, 8, 1.3), M.linenSage, -0.84, 0.62, -0.05, -0.31, 0.46, 0.12, false, true);
+    Core.addMesh(sofa, C, Core.makePillow(C, 0.38, 0.36, 0.14, 8, 2.7), M.linenTerracotta, -0.60, 0.59, 0.06, -0.22, 0.24, -0.14, false, true);
+    Core.addMesh(sofa, C, Core.makePillow(C, 0.44, 0.42, 0.15, 8, 4.1), M.linenNavy, 0.85, 0.62, -0.06, -0.29, -0.44, -0.10, false, true);
+    Core.addMesh(sofa, C, Core.makePillow(C, 0.36, 0.34, 0.13, 8, 5.4), M.linenOat, 0.62, 0.58, 0.07, -0.20, -0.18, 0.08, false, true);
+    // Casually draped irregular throw blanket over sofa arm & corner cushion
+    var throwGeo = Core.makeDrapedCloth(C, 0.72, 0.96, 0.38, 8.8, 3.3);
+    Core.addMesh(sofa, C, throwGeo, M.cottonThrow, 0.94, 0.51, 0.14, 0.08, 0.22, -0.12, false, true);
     g.add(sofa);
 
     // Curved Accent Armchair (near living room front window)
@@ -174,16 +185,16 @@
     [[-0.31, -0.29], [0.31, -0.29], [-0.31, 0.29], [0.31, 0.29]].forEach(function (cl) {
       Core.addMesh(chair, C, Core.makeLathe(C, [[0.018,0],[0.028,0.28]], 10), M.walnut, cl[0], 0, cl[1], 0, 0, 0, false, true);
     });
-    Core.addMesh(chair, C, Core.makeBeveledBox(C, 0.72, 0.15, 0.68, 0.045, 3), M.linenOat, 0, 0.35, 0.02, 0, 0, 0, true, true);
-    Core.addMesh(chair, C, Core.makePillow(C, 0.68, 0.44, 0.18, 8), M.linenOat, 0, 0.61, -0.25, -0.26, 0, 0, true, true);
+    Core.addMesh(chair, C, Core.makeCushion ? Core.makeCushion(C, 0.72, 0.15, 0.68, 7, 2.4) : Core.makeBeveledBox(C, 0.72, 0.15, 0.68, 0.045, 3), M.linenOat, 0, 0.35, 0.02, 0, 0, 0, true, true);
+    Core.addMesh(chair, C, Core.makePillow(C, 0.68, 0.44, 0.18, 8, 2.2), M.linenOat, 0, 0.61, -0.25, -0.26, 0, 0, true, true);
     [-0.34, 0.34].forEach(function (ax) {
       Core.addMesh(chair, C, Core.makeBeveledBox(C, 0.065, 0.055, 0.64, 0.018, 2), M.walnut, ax, 0.54, 0, 0, 0, 0, false, true);
       Core.addMesh(chair, C, new C.Box(0.05, 0.26, 0.05), M.walnut, ax, 0.41, 0.26, 0, 0, 0, false, true);
     });
-    Core.addMesh(chair, C, Core.makePillow(C, 0.36, 0.28, 0.12, 7), M.linenTerracotta, 0, 0.54, -0.06, -0.35, 0.1, 0, false, true);
+    Core.addMesh(chair, C, Core.makePillow(C, 0.36, 0.28, 0.12, 7, 3.8), M.linenTerracotta, 0.02, 0.53, -0.05, -0.34, 0.14, -0.06, false, true);
     g.add(chair);
 
-    // Oval Beveled Walnut Coffee Table + styling (vase, books, candle)
+    // Oval Beveled Walnut Coffee Table + lived-in styling (wooden tray, ceramic mug, remote, open books, vase, candle)
     var ct = new C.Group();
     ct.position.set(-4.35, FY, 2.6);
     var topGeo = Core.makeBeveledBox(C, 0.86, 0.048, 1.48, 0.022, 4);
@@ -191,19 +202,23 @@
     [[-0.31, -0.54], [0.31, -0.54], [-0.31, 0.54], [0.31, 0.54]].forEach(function (l) {
       Core.addMesh(ct, C, Core.makeLathe(C, [[0.018,0],[0.032,0.40]], 10), M.walnut, l[0], 0, l[1], 0, 0, 0, false, true);
     });
-    // Ceramic vase + greenery stems
-    Core.addMesh(ct, C, Core.makeLathe(C, [[0.06,0],[0.095,0.09],[0.085,0.18],[0.042,0.25],[0.048,0.27]], 18), M.linenWhite, 0.04, 0.44, -0.24, 0, 0, 0, false, true);
+    // Walnut serving tray + ceramic vase + greenery + amber candle
+    Core.addMesh(ct, C, Core.makeBeveledBox(C, 0.42, 0.022, 0.46, 0.006, 2), M.whiteOak, 0.06, 0.452, -0.22, 0, 0.08, 0, false, true);
+    Core.addMesh(ct, C, Core.makeLathe(C, [[0.06,0],[0.095,0.09],[0.085,0.18],[0.042,0.25],[0.048,0.27]], 18), M.linenWhite, 0.02, 0.46, -0.26, 0, 0, 0, false, true);
     for (var st = 0; st < 4; st++) {
       var sa = st * 1.5;
-      Core.addMesh(ct, C, Core.makeTube(C, [[0.04,0.66,-0.24],[0.04+Math.cos(sa)*0.08,0.82,-0.24+Math.sin(sa)*0.08],[0.04+Math.cos(sa)*0.15,0.92,-0.24+Math.sin(sa)*0.15]], 0.005, 5, 5), M.leafSage, 0, 0, 0, 0, 0, 0, false, false);
+      Core.addMesh(ct, C, Core.makeTube(C, [[0.02,0.68,-0.26],[0.02+Math.cos(sa)*0.08,0.84,-0.26+Math.sin(sa)*0.08],[0.02+Math.cos(sa)*0.15,0.94,-0.26+Math.sin(sa)*0.15]], 0.005, 5, 5), M.leafSage, 0, 0, 0, 0, 0, 0, false, false);
     }
-    // Coffee table stacked art books + brass candle
-    Core.addMesh(ct, C, Core.makeBeveledBox(C, 0.28, 0.032, 0.36, 0.004, 2), M.bookD, -0.05, 0.46, 0.26, 0, 0.14, 0, false, true);
-    Core.addMesh(ct, C, Core.makeBeveledBox(C, 0.24, 0.026, 0.30, 0.004, 2), M.bookC, -0.05, 0.49, 0.26, 0, -0.08, 0, false, true);
-    Core.addMesh(ct, C, Core.makeLathe(C, [[0.045,0],[0.048,0.09]], 14), M.brass, 0.18, 0.44, 0.04, 0, 0, 0, false, false);
+    Core.addMesh(ct, C, Core.makeLathe(C, [[0.042,0],[0.044,0.085]], 14), M.amberGlass, 0.16, 0.46, -0.10, 0, 0, 0, false, false);
+    // Coffee table stacked art books, coaster, ceramic mug & TV remote
+    Core.addMesh(ct, C, Core.makeBeveledBox(C, 0.28, 0.032, 0.36, 0.004, 2), M.bookD, -0.08, 0.46, 0.28, 0, 0.18, 0, false, true);
+    Core.addMesh(ct, C, Core.makeBeveledBox(C, 0.24, 0.026, 0.30, 0.004, 2), M.bookC, -0.06, 0.488, 0.26, 0, -0.06, 0, false, true);
+    Core.addMesh(ct, C, Core.makeLathe(C, [[0.052,0],[0.052,0.008]], 14), M.coirMat, 0.21, 0.445, 0.24, 0, 0, 0, false, true);
+    Core.addMesh(ct, C, Core.makeLathe(C, [[0.038,0],[0.042,0.095],[0.038,0.10],[0.032,0.02]], 16), M.ceramicMug, 0.21, 0.453, 0.24, 0, 0, 0, false, true);
+    Core.addMesh(ct, C, Core.makeBeveledBox(C, 0.048, 0.016, 0.175, 0.005, 2), M.blackMetal, 0.20, 0.452, 0.46, 0, -0.34, 0, false, true);
     g.add(ct);
 
-    // Stacked-Stone Fireplace on West Wall + Mantel + TV + Animated GLSL Flame
+    // Stacked-Stone Fireplace on West Wall + Mantel Props + Animated GLSL Flame
     var fp = new C.Group();
     fp.position.set(-7.42, FY, 2.6);
     fp.rotation.y = Math.PI * 0.5;
@@ -215,14 +230,25 @@
     Core.addMesh(fp, C, Core.makeBeveledBox(C, 0.52, 1.15, 0.58, 0.018, 2), M.stone, -0.78, 0.76, 0.12, 0, 0, 0, true, true);
     Core.addMesh(fp, C, Core.makeBeveledBox(C, 0.52, 1.15, 0.58, 0.018, 2), M.stone, 0.78, 0.76, 0.12, 0, 0, 0, true, true);
     Core.addMesh(fp, C, Core.makeBeveledBox(C, 2.08, 1.92, 0.58, 0.02, 2), M.stone, 0, 2.24, 0.12, 0, 0, 0, true, true);
-    // Dark firebox recess
-    Core.addMesh(fp, C, new C.Box(1.06, 1.02, 0.42), new C.Std({ color: 0x161413, roughness: 0.95 }), 0, 0.72, 0.02, 0, 0, 0, false, true);
-    // Chunky walnut mantel beam
+    // Dark firebox recess (backing stays behind z=0.14) + cast-iron grate + ash bed + charred firewood logs + ember glow
+    Core.addMesh(fp, C, new C.Box(1.06, 1.02, 0.16), new C.Std({ color: 0x161413, roughness: 0.95 }), 0, 0.72, 0.04, 0, 0, 0, false, true);
+    Core.addMesh(fp, C, Core.makeBeveledBox(C, 0.74, 0.03, 0.34, 0.01, 2), M.ashBed, 0, 0.225, 0.28, 0, 0, 0, false, true);
+    for (var gi = -3; gi <= 3; gi++) {
+      Core.addMesh(fp, C, new C.Box(0.022, 0.09, 0.32), M.blackMetal, gi * 0.095, 0.26, 0.28, 0, 0, 0, false, false);
+    }
+    Core.addMesh(fp, C, Core.makeTube(C, [[-0.30,0.32,0.30],[0.28,0.35,0.26]], 0.056, 6, 8), M.charredWood, 0, 0, 0, 0, 0, 0, false, false);
+    Core.addMesh(fp, C, Core.makeTube(C, [[-0.24,0.34,0.21],[0.20,0.45,0.32]], 0.048, 6, 8), M.mulch, 0, 0, 0, 0, 0, 0, false, false);
+    Core.addMesh(fp, C, Core.makeTube(C, [[-0.12,0.43,0.31],[0.25,0.34,0.32]], 0.042, 6, 8), M.charredWood, 0, 0, 0, 0, 0, 0, false, false);
+    Core.addMesh(fp, C, Core.makeBeveledBox(C, 0.64, 0.045, 0.26, 0.02, 2), new C.Std({ color: 0xff5511, emissive: 0xff4c0d, emissiveIntensity: 2.1, roughness: 0.9 }), 0, 0.245, 0.27, 0, 0, 0, false, false);
+    // Chunky walnut mantel beam + lived-in mantel styling (stacked books, brass candlesticks, trailing pothos plant, small frame)
     Core.addMesh(fp, C, Core.makeBeveledBox(C, 2.36, 0.16, 0.34, 0.018, 3), M.walnut, 0, 1.32, 0.42, 0, 0, 0, true, true);
-    // Split firewood logs + glowing ember bed
-    Core.addMesh(fp, C, Core.makeTube(C, [[-0.28,0.28,0.18],[0.26,0.31,0.16]], 0.055, 6, 8), M.mulch, 0, 0, 0, 0, 0, 0, false, false);
-    Core.addMesh(fp, C, Core.makeTube(C, [[-0.22,0.31,0.12],[0.18,0.42,0.22]], 0.048, 6, 8), M.mulch, 0, 0, 0, 0, 0, 0, false, false);
-    Core.addMesh(fp, C, Core.makeBeveledBox(C, 0.68, 0.05, 0.28, 0.02, 2), new C.Std({ color: 0xff5511, emissive: 0xff4c0d, emissiveIntensity: 1.9, roughness: 0.9 }), 0, 0.24, 0.16, 0, 0, 0, false, false);
+    addBookRow(fp, C, Core, M, -0.92, 1.40, 0.42, 3, 0, 5);
+    Core.addMesh(fp, C, Core.makeLathe(C, [[0.035,0],[0.012,0.14],[0.026,0.17]], 12), M.brass, -0.48, 1.40, 0.43, 0, 0, 0, false, false);
+    Core.addMesh(fp, C, Core.makeLathe(C, [[0.030,0],[0.010,0.10],[0.024,0.13]], 12), M.brass, -0.37, 1.40, 0.45, 0, 0, 0, false, false);
+    Core.addMesh(fp, C, Core.makeLathe(C, [[0.055,0],[0.075,0.12],[0.068,0.14]], 14), M.ceramicSage, 0.78, 1.40, 0.43, 0, 0, 0, false, true);
+    Core.addMesh(fp, C, Core.makeTube(C, [[0.78,1.52,0.43],[0.92,1.54,0.52],[1.04,1.38,0.58],[1.08,1.18,0.57]], 0.007, 8, 5), M.leafMid, 0, 0, 0, 0, 0, 0, false, false);
+    Core.addMesh(fp, C, Core.makePillow(C, 0.22, 0.12, 0.20, 5, 1.4), M.leafDark, 0.78, 1.56, 0.43, 0, 0.3, 0, false, true);
+    addFramedArt(fp, C, Core, M, M.artCoastal, 0.28, 0.22, 0.46, 1.55, 0.40, -0.18);
 
     // Animated GLSL Flickering Flame Plane
     state.flameUniforms = { uTime: { value: 0.0 } };
@@ -246,17 +272,22 @@
         'vec3 col=mix(vec3(1.0,0.28,0.03), vec3(1.0,0.88,0.42), clamp(shape*1.15 - u.y*0.3, 0.0, 1.0));' +
         'gl_FragColor=vec4(col*1.6, a*0.92); }',
     });
-    Core.addMesh(fp, C, new C.Plane(0.68, 0.56), flameMat, 0, 0.54, 0.16, 0, 0, 0, false, false);
+    Core.addMesh(fp, C, new C.Plane(0.68, 0.56), flameMat, 0, 0.54, 0.29, 0, 0, 0, false, false);
 
     // Framed Art-Mode TV above Mantel
     Core.addMesh(fp, C, Core.makeBeveledBox(C, 1.48, 0.86, 0.045, 0.006, 2), M.blackMetal, 0, 2.02, 0.44, 0, 0, 0, false, true);
     Core.addMesh(fp, C, new C.Plane(1.38, 0.76), M.tvScreen, 0, 2.02, 0.468, 0, 0, 0, false, false);
     g.add(fp);
 
-    // Side Tables + Turned Ceramic Lamps flanking Sofa
+    // Side Tables + Turned Ceramic Lamps + mug & hardcover book flanking Sofa
     [-1.12, 1.12].forEach(function (dz, idx) {
       Core.addMesh(g, C, Core.makeLathe(C, [[0.19,0],[0.21,0.52],[0.24,0.55]], 18), M.whiteOak, -2.4, FY, 2.6 + dz * 1.48, 0, 0, 0, false, true);
       addTableLamp(g, C, Core, M, -2.4, FY + 0.55, 2.6 + dz * 1.48, 0.95);
+      if (idx === 0) {
+        Core.addMesh(g, C, Core.makeBeveledBox(C, 0.22, 0.028, 0.28, 0.004, 2), M.bookA, -2.48, FY + 0.565, 2.6 + dz * 1.48 + 0.11, 0, 0.25, 0, false, true);
+      } else {
+        Core.addMesh(g, C, Core.makeLathe(C, [[0.036,0],[0.039,0.085]], 14), M.ceramicMug, -2.49, FY + 0.55, 2.6 + dz * 1.48 - 0.10, 0, 0, 0, false, true);
+      }
     });
 
     // Arched Brass Floor Lamp (swept Catmull-Rom tube behind sofa corner — clear of camera lens!)
@@ -268,30 +299,54 @@
     Core.addMesh(flGroup, C, Core.makeLathe(C, [[0.22,1.52],[0.14,1.72]], 20), M.lampShade, 0.82, 0, 0, 0, 0, 0, false, false);
     g.add(flGroup);
 
-    // Built-in low credenza + coastal wall art on living spine wall (x = 0.08, z = 2.6 -> no, beside bedroom doorway at z=4.5)
+    // Built-in low credenza + ceramic bowl + coastal wall art on living spine wall
     Core.addMesh(g, C, Core.makeBeveledBox(C, 0.42, 0.82, 1.38, 0.012, 2), M.whiteOak, 0.08, FY + 0.41, 4.65, 0, 0, 0, true, true);
-    addBookRow(g, C, Core, M, 0.08, FY + 0.82, 4.35, 6, Math.PI * 0.5, 3);
+    addBookRow(g, C, Core, M, 0.08, FY + 0.82, 4.25, 7, Math.PI * 0.5, 3);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.06,0],[0.12,0.06],[0.13,0.10]], 16), M.ceramicSage, 0.08, FY + 0.82, 5.02, 0, 0, 0, false, true);
     addFramedArt(g, C, Core, M, M.artCoastal, 1.08, 0.80, 0.24, FY + 1.82, 4.65, -Math.PI * 0.5);
 
     // Pleated curtains on Living room windows
     addWindowCurtains(g, C, Core, M, -4.2, CY, FY, 5.72, Math.PI, 2.8);
     addWindowCurtains(g, C, Core, M, -7.72, CY, FY, 4.6, Math.PI * 0.5, 1.05);
     addWindowCurtains(g, C, Core, M, -7.72, CY, FY, 0.6, Math.PI * 0.5, 1.05);
-    // Fireplace brass tool stand + woven basket with folded linen throw
+
+    // Woven basket with crumpled knit throw + 3-piece fireplace brass tool stand + firewood cradle
     var bsGroup = new C.Group();
     bsGroup.position.set(-6.92, FY, 3.92);
     Core.addMesh(bsGroup, C, Core.makeLathe(C, [[0.18,0],[0.24,0.22],[0.25,0.34],[0.22,0.35],[0.20,0.24],[0.01,0.02]], 18), M.coirMat, 0, 0, 0, 0, 0, 0, true, true);
-    Core.addMesh(bsGroup, C, Core.makePillow(C, 0.28, 0.22, 0.26, 6), M.linenOat, 0.02, 0.34, 0.02, 0.2, 0.4, 0.1, false, true);
+    Core.addMesh(bsGroup, C, Core.makePillow(C, 0.29, 0.24, 0.27, 6, 4.7), M.cottonThrow, 0.02, 0.34, 0.02, 0.24, 0.45, 0.14, false, true);
     g.add(bsGroup);
-    Core.addMesh(g, C, Core.makeLathe(C, [[0.10,0],[0.10,0.025],[0.014,0.03],[0.014,0.72],[0.035,0.76]], 14), M.brass, -6.98, FY, 1.25, 0, 0, 0, false, true);
-    // Sunlit window floor patches + wall-floor crevice AO strips
+    // 3-piece Fireplace Tool Stand
+    var ftGroup = new C.Group();
+    ftGroup.position.set(-6.98, FY, 1.25);
+    Core.addMesh(ftGroup, C, Core.makeLathe(C, [[0.11,0],[0.11,0.025],[0.014,0.03],[0.014,0.72],[0.035,0.76]], 14), M.blackMetal, 0, 0, 0, 0, 0, 0, false, true);
+    Core.addMesh(ftGroup, C, new C.Box(0.02, 0.02, 0.22), M.brass, 0, 0.70, 0, 0, 0, 0, false, false);
+    [-0.08, 0.08].forEach(function (tz) {
+      Core.addMesh(ftGroup, C, new C.Box(0.012, 0.56, 0.012), M.blackMetal, 0.03, 0.40, tz, 0, 0, 0, false, false);
+      Core.addMesh(ftGroup, C, Core.makeLathe(C, [[0.014,0],[0.018,0.08]], 8), M.brass, 0.03, 0.65, tz, 0, 0, 0, false, false);
+    });
+    g.add(ftGroup);
+    // Stacked firewood log rack next to fireplace hearth
+    var wrGroup = new C.Group();
+    wrGroup.position.set(-6.96, FY, 1.62);
+    Core.addMesh(wrGroup, C, Core.makeBeveledBox(C, 0.32, 0.03, 0.38, 0.006, 2), M.blackMetal, 0, 0.04, 0, 0, 0, 0, false, true);
+    [[-0.08,0.11],[0.08,0.11],[0.0,0.20]].forEach(function (lp) {
+      Core.addMesh(wrGroup, C, Core.makeTube(C, [[0,lp[1],-0.17],[0,lp[1],0.17]], 0.052, 4, 8), M.mulch, lp[0], 0, 0, 0, 0, 0, false, true);
+    });
+    g.add(wrGroup);
+
+    // Sunlit window floor patches + wall-floor AND wall-ceiling crevice AO strips
     Core.addSunPatch(g, C, M, -4.3, FY + 0.018, 3.65, 2.9, 2.4, 0.15);
     Core.addSunPatch(g, C, M, -4.2, FY + 0.018, -3.9, 2.5, 1.9, -0.1);
     Core.addSunPatch(g, C, M, 4.3, FY + 0.018, 3.85, 2.6, 2.2, 0.12);
-    Core.addCornerAO(g, C, M, -7.73, FY + 0.22, 0.0, 11.4, 0.44, Math.PI * 0.5, false);
-    Core.addCornerAO(g, C, M, 0.0, FY + 0.22, -5.73, 15.2, 0.44, 0, false);
-    Core.addCornerAO(g, C, M, 7.73, FY + 0.22, 0.0, 11.4, 0.44, -Math.PI * 0.5, false);
-    Core.addCornerAO(g, C, M, 0.0, FY + 0.22, 5.73, 15.2, 0.44, Math.PI, false);
+    Core.addCornerAO(g, C, M, -7.73, FY + 0.24, 0.0, 11.4, 0.48, Math.PI * 0.5, false);
+    Core.addCornerAO(g, C, M, 0.0, FY + 0.24, -5.73, 15.2, 0.48, 0, false);
+    Core.addCornerAO(g, C, M, 7.73, FY + 0.24, 0.0, 11.4, 0.48, -Math.PI * 0.5, false);
+    Core.addCornerAO(g, C, M, 0.0, FY + 0.24, 5.73, 15.2, 0.48, Math.PI, false);
+    Core.addCornerAO(g, C, M, -7.73, CY - 0.22, 0.0, 11.4, 0.44, Math.PI * 0.5, true);
+    Core.addCornerAO(g, C, M, 0.0, CY - 0.22, -5.73, 15.2, 0.44, 0, true);
+    Core.addCornerAO(g, C, M, 7.73, CY - 0.22, 0.0, 11.4, 0.44, -Math.PI * 0.5, true);
+    Core.addCornerAO(g, C, M, 0.0, CY - 0.22, 5.73, 15.2, 0.44, Math.PI, true);
 
     // ==================== 2. KITCHEN ====================
     // Rear L-shaped Sage Shaker Cabinets (beveled doors + stacked drawers + dark reveal gaps + brass pulls)
@@ -350,12 +405,16 @@
     for (var kn = -2; kn <= 2; kn++) {
       Core.addMesh(rng, C, Core.makeLathe(C, [[0.026,0],[0.022,0.03]], 14), M.stainless, kn * 0.15, 0.82, 0.365, Math.PI * 0.5, 0, 0, false, false);
     }
-    // Cast-iron burner grates (3 sections across cooktop)
+    // Cast-iron burner grates + copper Dutch oven skillet with lid sitting on burner!
     [-0.25, 0, 0.25].forEach(function (gx) {
       Core.addMesh(rng, C, new C.Box(0.22, 0.028, 0.50), M.blackMetal, gx, 0.94, 0, 0, 0, 0, false, true);
       Core.addMesh(rng, C, Core.makeLathe(C, [[0.055,0],[0.045,0.018]], 12), M.blackMetal, gx, 0.955, 0.12, 0, 0, 0, false, false);
       Core.addMesh(rng, C, Core.makeLathe(C, [[0.055,0],[0.045,0.018]], 12), M.blackMetal, gx, 0.955, -0.12, 0, 0, 0, false, false);
     });
+    Core.addMesh(rng, C, Core.makeLathe(C, [[0.11,0],[0.12,0.09],[0.125,0.10],[0.115,0.11],[0.01,0.115]], 18), M.copperAccent, -0.18, 0.955, 0.10, 0, 0, 0, true, true);
+    Core.addMesh(rng, C, Core.makeLathe(C, [[0.016,0.115],[0.022,0.135]], 10), M.brass, -0.18, 0.955, 0.10, 0, 0, 0, false, false);
+    // Folded dish towel hanging on oven door handle
+    Core.addMesh(rng, C, Core.makeDrapedCloth(C, 0.24, 0.34, 0.18, 6.2, 1.9), M.linenTerracotta, 0.14, 0.67, 0.425, 1.48, 0, 0, false, true);
     g.add(rng);
     // Sculpted Chimney Range Hood + Brass Trim Band
     Core.addMesh(g, C, Core.makeBeveledBox(C, 0.58, 0.28, 0.94, 0.022, 2), M.stainless, -7.42, FY + 1.88, -3.2, 0, 0, 0, false, true);
@@ -375,7 +434,7 @@
       Core.addMesh(g, C, new C.Box(uc[2] - 0.12, 0.014, 0.04), M.ledStrip, uc[0], FY + 1.52, uc[1] + 0.08, 0, 0, 0, false, false);
     });
 
-    // Detailed French-Door Stainless Refrigerator (recessed ice/water dispenser + split seams + handles!)
+    // Detailed French-Door Stainless Refrigerator (recessed ice/water dispenser + fridge notes/magnets + brushed grain!)
     var frg = new C.Group();
     frg.position.set(-7.30, FY, -1.25);
     frg.rotation.y = Math.PI * 0.5;
@@ -386,6 +445,10 @@
     // Recessed water/ice dispenser on left door
     Core.addMesh(frg, C, Core.makeBeveledBox(C, 0.22, 0.32, 0.02, 0.008, 2), new C.Std({ color: 0x202428, roughness: 0.32, metalness: 0.65 }), -0.23, 1.24, 0.395, 0, 0, 0, false, false);
     Core.addMesh(frg, C, new C.Box(0.18, 0.04, 0.02), new C.Std({ color: 0x16181c, roughness: 0.2 }), -0.23, 1.37, 0.402, 0, 0, 0, false, false);
+    // Lived-in fridge notes & brass magnets on right door
+    Core.addMesh(frg, C, new C.Box(0.11, 0.14, 0.006), M.linenWhite, 0.24, 1.44, 0.393, 0, 0, 0.06, false, true);
+    Core.addMesh(frg, C, new C.Box(0.09, 0.11, 0.006), M.bookD, 0.28, 1.26, 0.393, 0, 0, -0.09, false, true);
+    Core.addMesh(frg, C, Core.makeLathe(C, [[0.012,0],[0.012,0.008]], 8), M.brass, 0.24, 1.50, 0.397, Math.PI * 0.5, 0, 0, false, false);
     // Rounded tubular handles with standoffs
     [-0.065, 0.065].forEach(function (hx) {
       Core.addMesh(frg, C, Core.makeTube(C, [[hx,0.88,0.445],[hx,1.58,0.445]], 0.014, 6, 8), M.stainless, 0, 0, 0, 0, 0, 0, false, false);
@@ -394,12 +457,12 @@
     });
     Core.addMesh(frg, C, Core.makeTube(C, [[-0.30,0.52,0.445],[0.30,0.52,0.445]], 0.014, 6, 8), M.stainless, 0, 0, 0, 0, 0, 0, false, false);
     g.add(frg);
-    Core.addContactShadow(g, C, M, -7.25, FY + 0.011, -1.25, 1.2, 1.25);
+    Core.addContactShadow(g, C, M, -7.25, FY + 0.011, -1.25, 1.30, 1.35);
 
     // Waterfall Calacatta Gold Quartz Island with Fluted Shaker Paneling & Contoured Barstools!
     var isl = new C.Group();
     isl.position.set(-4.2, FY, -2.85);
-    Core.addContactShadow(g, C, M, -4.2, FY + 0.011, -2.85, 3.3, 1.85);
+    Core.addContactShadow(g, C, M, -4.2, FY + 0.011, -2.85, 3.55, 2.05);
     Core.addMesh(isl, C, new C.Box(2.74, 0.90, 0.96), M.sageCabinetGap, 0, 0.45, 0, 0, 0, 0, true, true);
     // Front seating-side Shaker wainscot paneling (4 crisp recessed framed panels!)
     [-1.02, -0.34, 0.34, 1.02].forEach(function (px) {
@@ -415,16 +478,27 @@
     [-1.42, 1.42].forEach(function (wx) {
       Core.addMesh(isl, C, Core.makeBeveledBox(C, 0.064, 0.93, 1.18, 0.01, 2), M.quartz, wx, 0.465, 0, 0, 0, 0, false, true);
     });
-    // Ceramic Fruit Bowl + Sculpted Fruit + Walnut Cutting Board
-    Core.addMesh(isl, C, Core.makeLathe(C, [[0.08,0],[0.18,0.06],[0.21,0.11],[0.19,0.115]], 20), M.linenWhite, -0.58, 0.955, 0.02, 0, 0, 0, false, true);
-    [[-0.62,1.00,0.04,0x8ea64c],[-0.53,1.00,-0.02,0xc84a36],[-0.58,1.03,0.02,0xdfae44]].forEach(function (f) {
-      Core.addMesh(isl, C, (THREE && THREE.Sphere) ? new THREE.Sphere(0.042, 12, 10) : Core.makePillow(C, 0.08, 0.08, 0.08, 4), new C.Std({ color: f[3], roughness: 0.42 }), f[0], f[1], f[2], 0, 0, 0, false, false);
+    // Lived-in Island Styling: Fruit Bowl, Walnut Cutting Board + Chef Knife + Apple, Utensil Crock, Mug & Draped Towel!
+    Core.addMesh(isl, C, Core.makeLathe(C, [[0.08,0],[0.18,0.06],[0.21,0.11],[0.19,0.115]], 20), M.linenWhite, -0.62, 0.955, 0.02, 0, 0, 0, false, true);
+    [[-0.66,1.00,0.04,0x8ea64c],[-0.57,1.00,-0.02,0xc84a36],[-0.62,1.03,0.02,0xdfae44],[-0.54,1.02,0.06,0xbf4d38]].forEach(function (f) {
+      Core.addMesh(isl, C, (THREE && THREE.Sphere) ? new THREE.Sphere(0.040, 12, 10) : Core.makePillow(C, 0.08, 0.08, 0.08, 4), new C.Std({ color: f[3], roughness: 0.42 }), f[0], f[1], f[2], 0, 0, 0, false, false);
     });
-    Core.addMesh(isl, C, Core.makeBeveledBox(C, 0.48, 0.028, 0.34, 0.008, 2), M.walnut, 0.62, 0.968, 0.04, 0, 0.14, 0, false, true);
+    Core.addMesh(isl, C, Core.makeBeveledBox(C, 0.50, 0.028, 0.35, 0.008, 2), M.walnut, 0.56, 0.968, 0.02, 0, 0.14, 0, false, true);
+    // Chef's knife + citrus on cutting board
+    Core.addMesh(isl, C, new C.Box(0.18, 0.004, 0.036), M.stainless, 0.52, 0.986, 0.04, 0, -0.45, 0, false, false);
+    Core.addMesh(isl, C, Core.makeBeveledBox(C, 0.10, 0.016, 0.022, 0.004, 2), M.walnut, 0.63, 0.988, -0.02, 0, -0.45, 0, false, false);
+    // Ceramic utensil crock with wooden spoons + casual crumpled dish towel next to board
+    Core.addMesh(isl, C, Core.makeLathe(C, [[0.062,0],[0.068,0.16],[0.062,0.165]], 16), M.ceramicSage, 0.96, 0.955, -0.22, 0, 0, 0, false, true);
+    [[-0.02, 0.18], [0.02, -0.15], [0.0, 0.08]].forEach(function (sp, si) {
+      Core.addMesh(isl, C, Core.makeTube(C, [[0.96, 1.02, -0.22], [0.96 + sp[0] * 1.4, 1.24 + si * 0.02, -0.22 + sp[1] * 0.2]], 0.008, 4, 6), si === 1 ? M.brass : M.whiteOak, 0, 0, 0, 0, 0, 0, false, false);
+    });
+    Core.addMesh(isl, C, Core.makeBeveledBox(C, 0.24, 0.016, 0.36, 0.006, 2), M.linenTerracotta, 1.12, 0.965, 0.14, 0, 0.22, 0, false, true);
+    Core.addMesh(isl, C, Core.makeLathe(C, [[0.036,0],[0.040,0.088]], 14), M.ceramicMug, -0.12, 0.955, 0.28, 0, 0, 0, false, true);
     // 3 Contoured Walnut, Brass-Stretcher & Cognac Leather Barstools
-    [-0.86, 0, 0.86].forEach(function (bx) {
+    [-0.86, 0, 0.86].forEach(function (bx, bi) {
       var bs = new C.Group();
-      bs.position.set(bx, 0, 0.72);
+      bs.position.set(bx + (bi === 1 ? 0.03 : 0), 0, 0.72 + (bi === 0 ? 0.05 : 0));
+      bs.rotation.y = (bi - 1) * 0.08;
       [[-0.17,-0.16,0.05,0.04],[0.17,-0.16,-0.05,0.04],[-0.17,0.16,0.05,-0.04],[0.17,0.16,-0.05,-0.04]].forEach(function (l) {
         Core.addMesh(bs, C, Core.makeLathe(C, [[0.014,0],[0.024,0.63]], 10), M.walnut, l[0], 0, l[1], l[3], 0, l[2], false, true);
       });
@@ -433,17 +507,20 @@
       Core.addMesh(bs, C, new C.Box(0.32, 0.016, 0.016), M.brass, 0, 0.22, -0.155, 0, 0, 0, false, false);
       Core.addMesh(bs, C, Core.makeBeveledBox(C, 0.44, 0.062, 0.42, 0.026, 4), M.leather, 0, 0.645, 0, 0, 0, 0, false, true);
       Core.addMesh(bs, C, Core.makeBeveledBox(C, 0.42, 0.15, 0.05, 0.022, 3), M.leather, 0, 0.785, 0.19, -0.18, 0, 0, false, true);
-      Core.addMesh(g, C, new C.Plane(0.56, 0.56), M.contactShadow, -4.2 + bx, FY + 0.011, -2.85 + 0.72, -Math.PI * 0.5, 0, 0, false, false);
+      Core.addMesh(g, C, new C.Plane(0.64, 0.64), M.contactShadow, -4.2 + bx, FY + 0.011, -2.85 + 0.72, -Math.PI * 0.5, 0, 0, false, false);
       isl.add(bs);
     });
     g.add(isl);
-    // Kitchen countertop realism props: brushed espresso machine, ceramic canisters, walnut knife block & potted herb
+    // Kitchen countertop realism props: brushed espresso machine, olive oil bottle, ceramic canisters, knife block & potted herb
     var esp = new C.Group();
     esp.position.set(-7.32, FY + 0.955, -2.05); esp.rotation.y = Math.PI * 0.5;
     Core.addMesh(esp, C, Core.makeBeveledBox(C, 0.30, 0.34, 0.28, 0.018, 2), M.espressoBody, 0, 0.17, 0, 0, 0, 0, true, true);
     Core.addMesh(esp, C, Core.makeBeveledBox(C, 0.26, 0.035, 0.12, 0.008, 2), M.stainless, 0, 0.02, 0.16, 0, 0, 0, false, true);
     Core.addMesh(esp, C, Core.makeLathe(C, [[0.03,0],[0.036,0.065],[0.032,0.07]], 14), M.linenWhite, 0, 0.04, 0.16, 0, 0, 0, false, false);
     g.add(esp);
+    // Olive oil bottle + marble salt cellar by range
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.034,0],[0.036,0.16],[0.014,0.22],[0.014,0.25]], 14), M.oliveGlass, -7.28, FY + 0.955, -3.98, 0, 0, 0, false, true);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.042,0],[0.046,0.055],[0.042,0.06]], 12), M.linenWhite, -7.24, FY + 0.955, -3.82, 0, 0, 0, false, true);
     // Trio of glazed stoneware canisters + wood knife block
     [[-6.78, -5.45, 0.15], [-6.58, -5.48, 0.12], [-6.40, -5.43, 0.10]].forEach(function (cn) {
       Core.addMesh(g, C, Core.makeLathe(C, [[0.052,0],[0.054,cn[2]],[0.048,cn[2]+0.015],[0.005,cn[2]+0.02]], 14), M.linenWhite, cn[0], FY + 0.955, cn[1], 0, 0, 0, false, true);
@@ -452,18 +529,27 @@
     Core.addMesh(g, C, Core.makeBeveledBox(C, 0.14, 0.22, 0.18, 0.01, 2), M.walnut, -2.55, FY + 1.06, -5.44, -0.22, 0.18, 0, false, true);
     // Potted kitchen window herb
     Core.addMesh(g, C, Core.makeLathe(C, [[0.055,0],[0.072,0.11],[0.065,0.12]], 14), M.ceramicSage, -2.95, FY + 0.955, -5.48, 0, 0, 0, false, true);
-    Core.addMesh(g, C, Core.makePillow(C, 0.16, 0.13, 0.16, 5), M.leafMid, -2.95, FY + 1.11, -5.48, 0, 0.4, 0, false, true);
+    Core.addMesh(g, C, Core.makePillow(C, 0.16, 0.13, 0.16, 5, 2.2), M.leafMid, -2.95, FY + 1.11, -5.48, 0, 0.4, 0, false, true);
 
-    // 3 Glass & Brass Pendant Lights suspended over Island
+    // 3 Glass & Brass Pendant Lights suspended over Island (canopy, socket collar, frosted globe + visible inner warm bulb!)
     [-5.05, -4.2, -3.35].forEach(function (px) {
+      Core.addMesh(g, C, Core.makeLathe(C, [[0.06,0],[0.055,-0.025]], 12), M.brass, px, CY, -2.85, 0, 0, 0, false, false);
       Core.addMesh(g, C, new C.Box(0.012, 1.05, 0.012), M.brass, px, CY - 0.54, -2.85, 0, 0, 0, false, false);
       var globe = (THREE && THREE.Sphere) ? new THREE.Sphere(0.14, 18, 14) : Core.makePillow(C, 0.26, 0.26, 0.26, 6);
-      Core.addMesh(g, C, globe, M.lampShade, px, CY - 1.12, -2.85, 0, 0, 0, false, false);
-      Core.addMesh(g, C, Core.makeLathe(C, [[0.06,0],[0.06,0.03]], 12), M.brass, px, CY - 0.99, -2.85, 0, 0, 0, false, false);
+      Core.addMesh(g, C, globe, M.frostedGlass, px, CY - 1.12, -2.85, 0, 0, 0, false, false);
+      var bulb = (THREE && THREE.Sphere) ? new THREE.Sphere(0.045, 10, 8) : Core.makeBeveledBox(C, 0.06, 0.08, 0.06, 0.02, 2);
+      Core.addMesh(g, C, bulb, M.edisonBulb, px, CY - 1.11, -2.85, 0, 0, 0, false, false);
+      Core.addMesh(g, C, Core.makeLathe(C, [[0.062,0],[0.055,0.038]], 12), M.brass, px, CY - 0.99, -2.85, 0, 0, 0, false, false);
     });
 
     // ==================== 3. MASTER BEDROOM ====================
     Core.addMesh(g, C, Core.makeBeveledBox(C, 3.6, 0.016, 2.85, 0.006, 2), M.bedRug, 4.3, FY + 0.012, 2.8, 0, 0, 0, false, true);
+    // Braided fringes along Left & Right ends of Bedroom rug
+    [2.48, 6.12].forEach(function (fx) {
+      for (var fz = 1.48; fz <= 4.12; fz += 0.12) {
+        Core.addMesh(g, C, new C.Box(0.08, 0.006, 0.022), M.linenOat, fx, FY + 0.008, fz, 0, ((fz * 1.9) % 0.18) - 0.09, 0, false, true);
+      }
+    });
 
     // King Platform Bed (headboard against North interior partition z = 0.28)
     var bed = new C.Group();
@@ -478,54 +564,73 @@
     for (var ch = 0; ch < 6; ch++) {
       Core.addMesh(bed, C, Core.makeBeveledBox(C, 0.34, 1.12, 0.09, 0.036, 3), M.linenOat, -0.87 + ch * 0.348, 0.80, -1.03, 0, 0, 0, false, true);
     }
-    // Rounded King Mattress
+    // Rounded King Mattress + cleanly layered sheet cuff, sage duvet & knit throw (zero layer Z-clipping!)
     Core.addMesh(bed, C, Core.makeBeveledBox(C, 1.98, 0.28, 2.08, 0.065, 4), M.linenWhite, 0, 0.42, 0.02, 0, 0, 0, true, true);
-    // Draped Sage Linen Duvet Comforter with natural billow folds + textured knit throw at foot of bed!
-    var duvet = Core.makeDrapedCloth(C, 2.24, 1.62, 0.25, 4.8);
-    Core.addMesh(bed, C, duvet, M.linenSage, 0, 0.578, 0.32, 0, 0, 0, false, true);
-    var footThrow = Core.makeDrapedCloth(C, 2.28, 0.58, 0.26, 7.6);
-    Core.addMesh(bed, C, footThrow, M.boucle, 0, 0.592, 0.86, 0, 0, 0, false, true);
-    // Folded cream duvet cuff
-    Core.addMesh(bed, C, Core.makeBeveledBox(C, 2.08, 0.10, 0.42, 0.04, 3), M.linenWhite, 0, 0.57, -0.34, 0.06, 0, 0, false, true);
-    Core.addContactShadow(g, C, M, 4.3, FY + 0.023, 1.56, 2.65, 2.65);
-    Core.addContactShadow(g, C, M, 2.78, FY + 0.011, 0.66, 0.86, 0.72);
-    Core.addContactShadow(g, C, M, 5.82, FY + 0.011, 0.66, 0.86, 0.72);
-    Core.addContactShadow(g, C, M, 0.76, FY + 0.011, 4.42, 0.76, 1.75);
-    // 6 Plump Layered Pillows
-    [[-0.50,0.72,-0.80,M.linenWhite],[0.50,0.72,-0.80,M.linenWhite],[-0.48,0.68,-0.56,M.linenOat],[0.48,0.68,-0.56,M.linenOat]].forEach(function (pw) {
-      Core.addMesh(bed, C, Core.makePillow(C, 0.72, 0.42, 0.20, 8), pw[3], pw[0], pw[1], pw[2], -0.28, 0, 0, false, true);
+    // Crisp folded top sheet cuff seated above mattress
+    Core.addMesh(bed, C, Core.makeBeveledBox(C, 2.06, 0.075, 0.42, 0.032, 3), M.linenWhite, 0, 0.578, -0.34, 0.03, 0.02, 0, false, true);
+    // Draped Sage Linen Duvet Comforter raised cleanly over mattress + sheet
+    var duvet = Core.makeDrapedCloth(C, 2.24, 1.62, 0.27, 4.6, 2.3);
+    Core.addMesh(bed, C, duvet, M.linenSage, 0.0, 0.614, 0.33, 0, 0.015, 0, false, true);
+    // Asymmetric chunky cotton knit throw cleanly atop duvet foot (zero intersection!)
+    var footThrow = Core.makeDrapedCloth(C, 2.18, 0.58, 0.34, 6.8, 5.1);
+    Core.addMesh(bed, C, footThrow, M.cottonThrow, -0.05, 0.692, 0.87, 0.0, -0.06, 0.0, false, true);
+    Core.addContactShadow(g, C, M, 4.3, FY + 0.024, 1.56, 2.85, 2.85);
+    Core.addContactShadow(g, C, M, 2.78, FY + 0.012, 0.66, 0.92, 0.78);
+    Core.addContactShadow(g, C, M, 5.82, FY + 0.012, 0.66, 0.92, 0.78);
+    Core.addContactShadow(g, C, M, 0.76, FY + 0.012, 4.42, 0.88, 1.90);
+    // 6 Asymmetric Plump Layered Pillows (squish dents & slight tilt/yaw)
+    [
+      [-0.51, 0.74, -0.80, M.linenWhite, -0.27, 0.04, 1.2],
+      [0.50, 0.74, -0.78, M.linenWhite, -0.30, -0.05, 2.8],
+      [-0.47, 0.70, -0.55, M.linenOat, -0.24, 0.08, 4.1],
+      [0.49, 0.69, -0.56, M.linenOat, -0.20, -0.07, 5.5],
+    ].forEach(function (pw) {
+      Core.addMesh(bed, C, Core.makePillow(C, 0.72, 0.42, 0.20, 8, pw[6]), pw[3], pw[0], pw[1], pw[2], pw[4], pw[5], 0, false, true);
     });
-    Core.addMesh(bed, C, Core.makePillow(C, 0.48, 0.32, 0.15, 7), M.linenTerracotta, 0, 0.66, -0.36, -0.22, 0, 0, false, true);
+    Core.addMesh(bed, C, Core.makePillow(C, 0.48, 0.32, 0.15, 7, 3.7), M.linenTerracotta, -0.04, 0.680, -0.35, -0.24, 0.12, -0.03, false, true);
     g.add(bed);
 
-    // Twin Fluted-Oak Nightstands + Bedside Lamps
+    // Twin Fluted-Oak Nightstands + Bedside Lamps + Nightstand Lived-in Props
     [2.78, 5.82].forEach(function (nx, ni) {
       var ns = new C.Group();
       ns.position.set(nx, FY, 0.66);
       Core.addMesh(ns, C, Core.makeBeveledBox(C, 0.64, 0.56, 0.46, 0.016, 2), M.whiteOak, 0, 0.32, 0, 0, 0, 0, true, true);
-      var dr1 = Core.makeShakerDoor(C, 0.58, 0.22, M.whiteOak, M.brass, 'center');
+      var dr1 = Core.makeShakerDoor(C, 0.58, 0.22, M.whiteOak, M.brass, 'center', M.sageCabinetGap);
       dr1.position.set(0, 0.44, 0.23); ns.add(dr1);
-      var dr2 = Core.makeShakerDoor(C, 0.58, 0.22, M.whiteOak, M.brass, 'center');
+      var dr2 = Core.makeShakerDoor(C, 0.58, 0.22, M.whiteOak, M.brass, 'center', M.sageCabinetGap);
       dr2.position.set(0, 0.19, 0.23); ns.add(dr2);
       g.add(ns);
-      addTableLamp(g, C, Core, M, nx, FY + 0.60, 0.66, 0.88);
+      addTableLamp(g, C, Core, M, nx + (ni === 0 ? -0.10 : 0.10), FY + 0.60, 0.62, 0.88);
     });
+    // Left nightstand: stacked bedtime books + water carafe/mug
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.16, 0.022, 0.22, 0.004, 2), M.bookA, 2.94, FY + 0.611, 0.72, 0, 0.12, 0, false, true);
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.15, 0.020, 0.20, 0.004, 2), M.bookD, 2.94, FY + 0.632, 0.72, 0, -0.08, 0, false, true);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.036,0],[0.039,0.085]], 12), M.ceramicMug, 2.66, FY + 0.60, 0.76, 0, 0, 0, false, true);
+    // Right nightstand (foreground to Bedroom cam): phone, bedside book + draped charging cord to wall!
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.16, 0.022, 0.21, 0.004, 2), M.bookB, 5.66, FY + 0.611, 0.70, 0, -0.18, 0, false, true);
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.075, 0.008, 0.145, 0.003, 2), M.blackMetal, 5.66, FY + 0.626, 0.72, 0, 0.22, 0, false, false);
+    Core.addMesh(g, C, Core.makeTube(C, [[5.66,FY+0.622,0.65],[5.68,FY+0.605,0.42],[5.74,FY+0.35,0.28],[5.76,FY+0.16,0.24]], 0.004, 12, 5), M.blackMetal, 0, 0, 0, 0, 0, 0, false, false);
 
-    // 6-Drawer Oak Dresser + Arched Brass Mirror (along East bedroom wall? no window there, place along front-left corner x=2.6, z=5.32 or on Spine wall x=0.78, z=4.2!)
+    // 6-Drawer Oak Dresser (with drawer gap shadows) + Top Clothes/Bottle Props + Framed Brass Mirror
     var drs = new C.Group();
     drs.position.set(0.76, FY, 4.42);
     drs.rotation.y = Math.PI * 0.5;
     Core.addMesh(drs, C, Core.makeBeveledBox(C, 1.48, 0.84, 0.48, 0.018, 2), M.whiteOak, 0, 0.44, 0, 0, 0, 0, true, true);
     for (var col = -0.34; col <= 0.35; col += 0.68) {
       [0.68, 0.44, 0.20].forEach(function (ry) {
-        var dd = Core.makeShakerDoor(C, 0.64, 0.21, M.whiteOak, M.brass, 'center');
+        var dd = Core.makeShakerDoor(C, 0.64, 0.21, M.whiteOak, M.brass, 'center', M.sageCabinetGap);
         dd.position.set(col, ry, 0.245); drs.add(dd);
       });
     }
     g.add(drs);
-    // Framed Mirror above dresser
-    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.04, 1.02, 0.72, 0.016, 3), M.brass, 0.50, FY + 1.54, 4.42, 0, 0, 0, false, true);
-    Core.addMesh(g, C, new C.Plane(0.64, 0.94), M.mirror, 0.525, FY + 1.54, 4.42, 0, Math.PI * 0.5, 0, false, false);
+    // Top of dresser: folded knit & denim stack + amber fragrance bottle + trinket tray
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.30, 0.045, 0.36, 0.016, 3), M.foldedDenim, 0.78, FY + 0.882, 3.92, 0, 0.06, 0, false, true);
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.28, 0.042, 0.33, 0.015, 3), M.linenOat, 0.78, FY + 0.924, 3.92, 0, -0.05, 0, false, true);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.032,0],[0.034,0.08],[0.014,0.11]], 12), M.amberGlass, 0.76, FY + 0.86, 4.92, 0, 0, 0, false, true);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.075,0],[0.085,0.016]], 14), M.walnut, 0.80, FY + 0.86, 4.72, 0, 0, 0, false, true);
+    // Framed Mirror above dresser with dark perimeter bezel contrast
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.045, 1.04, 0.74, 0.016, 3), M.brass, 0.50, FY + 1.54, 4.42, 0, 0, 0, false, true);
+    Core.addMesh(g, C, new C.Plane(0.64, 0.94), M.mirror, 0.526, FY + 1.54, 4.42, 0, Math.PI * 0.5, 0, false, false);
 
     // Botanical Wall Art above bed + Linen Drum Ceiling Light + Curtains
     addFramedArt(g, C, Core, M, M.artBotanical, 0.92, 0.70, 3.80, FY + 2.02, 0.21, 0);
@@ -533,18 +638,34 @@
     Core.addMesh(g, C, Core.makeLathe(C, [[0.32,CY-0.28],[0.34,CY-0.12],[0.01,CY-0.12]], 22), M.lampShade, 4.3, 0, 2.8, 0, 0, 0, false, false);
     addWindowCurtains(g, C, Core, M, 4.2, CY, FY, 5.72, Math.PI, 2.1);
     addWindowCurtains(g, C, Core, M, 7.72, CY, FY, 2.8, -Math.PI * 0.5, 1.85);
-    // Upholstered end-of-bed bench with splayed walnut legs
+    // Upholstered end-of-bed bench + draped robe/sweater + bedside felt slippers + woven laundry hamper!
     var bch = new C.Group();
     bch.position.set(4.3, FY, 3.68);
-    Core.addContactShadow(g, C, M, 4.3, FY + 0.014, 3.68, 1.65, 0.65);
+    Core.addContactShadow(g, C, M, 4.3, FY + 0.023, 3.68, 1.72, 0.72);
     Core.addMesh(bch, C, Core.makeBeveledBox(C, 1.48, 0.12, 0.46, 0.032, 3), M.boucle, 0, 0.42, 0, 0, 0, 0, true, true);
     [[-0.64,-0.16],[0.64,-0.16],[-0.64,0.16],[0.64,0.16]].forEach(function (bl) {
       Core.addMesh(bch, C, Core.makeLathe(C, [[0.016,0],[0.026,0.36]], 10), M.walnut, bl[0], 0, bl[1], 0, 0, 0, false, true);
     });
+    Core.addMesh(bch, C, Core.makeBeveledBox(C, 0.56, 0.028, 0.48, 0.012, 3), M.linenTerracotta, -0.38, 0.492, 0.0, 0, 0.12, 0, false, true);
+    Core.addMesh(bch, C, Core.makeBeveledBox(C, 0.24, 0.018, 0.30, 0.004, 2), M.bookC, 0.42, 0.488, -0.02, 0, -0.22, 0, false, true);
     g.add(bch);
+    // Pair of soft felt slippers slightly askew on rug beside bed
+    [[-0.08, 0.0, 0.18], [0.09, -0.04, 0.42]].forEach(function (sl) {
+      Core.addMesh(g, C, Core.makeBeveledBox(C, 0.10, 0.055, 0.24, 0.024, 3), M.slipperFelt, 5.64 + sl[0], FY + 0.046, 2.18 + sl[1], 0, sl[2], 0, false, true);
+    });
+    // Woven coir laundry basket beside dresser with rumpled clothes inside
+    var hmp = new C.Group();
+    hmp.position.set(1.25, FY, 3.12);
+    Core.addContactShadow(g, C, M, 1.25, FY + 0.012, 3.12, 0.65, 0.65);
+    Core.addMesh(hmp, C, Core.makeLathe(C, [[0.18,0],[0.23,0.44],[0.21,0.46],[0.18,0.40],[0.01,0.04]], 18), M.coirMat, 0, 0, 0, 0, 0, 0, true, true);
+    Core.addMesh(hmp, C, Core.makePillow(C, 0.28, 0.20, 0.24, 5, 2.1), M.foldedDenim, -0.03, 0.38, 0.02, 0.25, 0.4, 0.1, false, true);
+    Core.addMesh(hmp, C, Core.makeDrapedCloth(C, 0.32, 0.34, 0.18, 6.8, 1.9), M.linenOat, 0.04, 0.44, 0.06, 0.18, -0.35, 0.2, false, true);
+    g.add(hmp);
+
     // Potted corner architectural indoor plant (real curved arching leaf fronds, zero blobs!)
     var plG = new C.Group();
     plG.position.set(6.95, FY, 0.85);
+    Core.addContactShadow(g, C, M, 6.95, FY + 0.012, 0.85, 0.62, 0.62);
     Core.addMesh(plG, C, Core.makeLathe(C, [[0.14,0],[0.20,0.32],[0.19,0.36],[0.16,0.36]], 18), M.linenWhite, 0, 0, 0, 0, 0, 0, true, true);
     Core.addMesh(plG, C, Core.makeLathe(C, [[0.155,0.32],[0.155,0.34]], 14), M.mulch, 0, 0, 0, 0, 0, 0, false, true);
     for (var fi = 0; fi < 14; fi++) {
@@ -580,10 +701,16 @@
     Core.addMesh(g, C, new C.Plane(1.90, 2.5), M.subwayShower, 7.73, FY + 1.25, -4.85, 0, -Math.PI * 0.5, 0, false, true);
     Core.addMesh(g, C, new C.Plane(5.2, 1.38), M.subwayShower, 3.05, FY + 0.69, -5.73, 0, 0, 0, false, true);
     Core.addMesh(g, C, new C.Plane(3.9, 1.38), M.subwayShower, 7.73, FY + 0.69, -1.95, 0, -Math.PI * 0.5, 0, false, true);
+    // Subtle damp/water sheen spots outside shower threshold & soaking tub
+    var dampWalk = new C.Mesh(new C.Plane(0.95, 0.72), M.dampSpot);
+    dampWalk.rotation.x = -Math.PI * 0.5; dampWalk.position.set(5.45, FY + 0.017, -4.35); dampWalk.renderOrder = 2; g.add(dampWalk);
+    var dampShower = new C.Mesh(new C.Plane(1.35, 1.15), M.dampSpot);
+    dampShower.rotation.x = -Math.PI * 0.5; dampShower.position.set(6.85, FY + 0.095, -4.88); dampShower.renderOrder = 2; g.add(dampShower);
 
     // Sculpted Oval Freestanding Soaking Tub (under rear frosted privacy window x=4.2, z=-4.75)
-    Core.addContactShadow(g, C, M, 3.9, FY + 0.015, -4.65, 1.95, 1.20);
-    Core.addContactShadow(g, C, M, 7.24, FY + 0.015, -1.65, 0.72, 0.82);
+    Core.addContactShadow(g, C, M, 3.9, FY + 0.016, -4.65, 2.15, 1.32);
+    Core.addContactShadow(g, C, M, 7.24, FY + 0.016, -1.65, 0.78, 0.88);
+    Core.addContactShadow(g, C, M, 4.15, FY + 0.016, -0.34, 2.24, 0.84); // Floating double vanity ground shadow!
     var tub = new C.Group();
     tub.position.set(3.9, FY, -4.65);
     var tubGeo = Core.makeLathe(C, [
@@ -594,18 +721,26 @@
     Core.addMesh(tub, C, tubGeo, M.porcelain, 0, 0, 0, 0, 0, 0, true, true);
     // Floor-mounted Arched Brass Tub Filler
     Core.addMesh(tub, C, Core.makeTube(C, [[0.92,0,0],[0.92,0.78,0],[0.80,0.88,0],[0.64,0.78,0]], 0.018, 16, 10), M.brass, 0, 0, 0, 0, 0, 0, false, false);
+    // Folded terracotta bath towel neatly resting on walnut tub caddy beside candle (zero tub wall intersection!)
+    Core.addMesh(tub, C, Core.makeBeveledBox(C, 0.20, 0.035, 0.26, 0.014, 3), M.linenTerracotta, 0, 0.628, 0.22, 0, 0.08, 0, false, true);
+    Core.addMesh(tub, C, Core.makeBeveledBox(C, 0.19, 0.030, 0.24, 0.012, 3), M.linenTerracotta, 0, 0.654, 0.22, 0, 0.02, 0, false, true);
     g.add(tub);
 
     // Framed Walk-in Glass Shower (east-front corner x in [5.65, 7.72], z in [-5.72, -3.95])
     var shW = 1.98, shH = 2.18;
     Core.addMesh(g, C, Core.makeBeveledBox(C, shW, 0.09, 1.68, 0.016, 2), M.carrara, 6.72, FY + 0.045, -4.88, 0, 0, 0, false, true);
-    // Glass partition panel + thin black metal frame
+    // Glass partition panel + thin dark tempered-glass thickness edges + crisp black metal frame
     Core.addMesh(g, C, new C.Plane(shW - 0.12, shH), M.showerGlass, 6.72, FY + 0.09 + shH * 0.5, -4.04, 0, 0, 0, false, false);
+    Core.addMesh(g, C, new C.Box(0.014, shH, 0.016), M.showerEdge, 7.64, FY + 0.09 + shH * 0.5, -4.04, 0, 0, 0, false, false);
     Core.addMesh(g, C, new C.Box(shW, 0.035, 0.035), M.blackMetal, 6.72, FY + 0.09 + shH, -4.04, 0, 0, 0, false, false);
     Core.addMesh(g, C, new C.Box(0.035, shH, 0.035), M.blackMetal, 5.74, FY + 0.09 + shH * 0.5, -4.04, 0, 0, 0, false, false);
-    // Brass rain showerhead + curved arm + valve
+    // Brass rain showerhead + curved arm + valve + shower shelf caddy with shampoo/conditioner bottles!
     Core.addMesh(g, C, Core.makeTube(C, [[7.72,FY+2.08,-4.88],[7.28,FY+2.08,-4.88],[7.24,FY+1.98,-4.88]], 0.014, 10, 8), M.brass, 0, 0, 0, 0, 0, 0, false, false);
     Core.addMesh(g, C, Core.makeLathe(C, [[0.14,0],[0.14,0.018],[0.02,0.03]], 18), M.brass, 7.24, FY + 1.96, -4.88, 0, 0, 0, false, false);
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.42, 0.022, 0.14, 0.004, 2), M.quartz, 7.05, FY + 1.24, -5.64, 0, 0, 0, false, true);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.028,0],[0.030,0.14],[0.010,0.17]], 12), M.amberGlass, 6.94, FY + 1.25, -5.63, 0, 0, 0, false, false);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.026,0],[0.028,0.12],[0.010,0.15]], 12), M.ceramicSage, 7.05, FY + 1.25, -5.64, 0, 0, 0, false, false);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.024,0],[0.026,0.10],[0.014,0.11]], 12), M.linenWhite, 7.16, FY + 1.25, -5.62, 0, 0, 0, false, false);
 
     // Floating Navy Shaker Double Vanity (along Bedroom/Bath interior wall z = -0.35, x = 4.2)
     var van = new C.Group();
@@ -627,9 +762,10 @@
     });
     g.add(van);
 
-    // Large Backlit Beveled Mirror + Twin Brass Globe Sconces
+    // Large Backlit Beveled Mirror with Dark Outer Edge Frame + Twin Brass Globe Sconces
     Core.addMesh(g, C, Core.makeBeveledBox(C, 1.92, 0.96, 0.035, 0.01, 2), M.ledStrip, 4.15, FY + 1.66, -0.02, 0, 0, 0, false, false);
-    Core.addMesh(g, C, new C.Plane(1.82, 0.88), M.mirror, 4.15, FY + 1.66, -0.042, 0, Math.PI, 0, false, false);
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 1.86, 0.92, 0.022, 0.008, 2), M.blackMetal, 4.15, FY + 1.66, -0.034, 0, 0, 0, false, true);
+    Core.addMesh(g, C, new C.Plane(1.80, 0.86), M.mirror, 4.15, FY + 1.66, -0.048, 0, Math.PI, 0, false, false);
     [2.98, 5.32].forEach(function (scx) {
       Core.addMesh(g, C, Core.makeLathe(C, [[0.06,0],[0.06,0.03]], 12), M.brass, scx, FY + 1.72, -0.02, Math.PI * 0.5, 0, 0, false, false);
       var sg = (THREE && THREE.Sphere) ? new THREE.Sphere(0.085, 14, 12) : Core.makePillow(C, 0.16, 0.16, 0.16, 5);
@@ -648,19 +784,36 @@
     Core.addMesh(tl, C, new C.Box(0.06, 0.018, 0.03), M.brass, -0.18, 0.72, -0.09, 0, 0, 0, false, false);
     g.add(tl);
 
-    // Towel Bar + Draped Sage Linen Towel + Bath Mat + Shower Pull Handle + Spa Vanity Props
+    // Towel Bar + Draped Linen Towel + Woven Bath Mat + Vanity Everyday Toiletries (toothbrushes, soap, bottles!)
     Core.addMesh(g, C, Core.makeTube(C, [[2.45,FY+1.16,-0.06],[2.45,FY+1.16,-0.13],[1.85,FY+1.16,-0.13],[1.85,FY+1.16,-0.06]], 0.01, 10, 6), M.brass, 0, 0, 0, 0, 0, 0, false, false);
-    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.44, 0.62, 0.032, 0.014, 3), M.linenSage, 2.15, FY + 0.86, -0.13, 0, 0, 0, false, true);
-    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.92, 0.02, 0.58, 0.01, 2), M.linenOat, 4.15, FY + 0.02, -1.18, 0, 0, 0, false, true);
-    // Shower glass vertical brass door pull + rolled white spa towels & amber soap dispenser on vanity
+    Core.addMesh(g, C, Core.makeDrapedCloth(C, 0.44, 0.56, 0.14, 5.8, 3.1), M.linenSage, 2.15, FY + 0.88, -0.13, Math.PI * 0.5, 0, 0, false, true);
+    Core.addContactShadow(g, C, M, 4.15, FY + 0.014, -1.18, 1.02, 0.66);
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.92, 0.022, 0.58, 0.01, 2), M.cottonThrow, 4.15, FY + 0.022, -1.18, 0, 0.04, 0, false, true);
+    // Shower glass vertical brass door pull + toothbrush cup/brushes, soap dispenser, dish & amber cosmetic bottles on vanity!
     Core.addMesh(g, C, Core.makeTube(C, [[5.95,FY+0.92,-4.02],[5.95,FY+1.42,-4.02]], 0.012, 8, 8), M.brass, 0, 0, 0, 0, 0, 0, false, false);
-    Core.addMesh(g, C, Core.makeLathe(C, [[0.038,0],[0.038,0.12],[0.012,0.15]], 12), M.ceramicSage, 4.15, FY + 0.935, -0.34, 0, 0, 0, false, false);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.038,0],[0.038,0.12],[0.012,0.15]], 12), M.amberGlass, 4.15, FY + 0.935, -0.34, 0, 0, 0, false, false);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.030,0],[0.032,0.088],[0.028,0.092]], 12), M.ceramicMug, 4.34, FY + 0.935, -0.30, 0, 0, 0, false, true);
+    Core.addMesh(g, C, new C.Box(0.012, 0.145, 0.012), M.linenTerracotta, 4.33, FY + 1.02, -0.31, 0.18, 0, 0.15, false, false);
+    Core.addMesh(g, C, new C.Box(0.012, 0.140, 0.012), M.ceramicSage, 4.35, FY + 1.02, -0.29, -0.15, 0, -0.14, false, false);
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.11, 0.016, 0.075, 0.004, 2), M.walnut, 3.96, FY + 0.942, -0.34, 0, 0.12, 0, false, true);
+    Core.addMesh(g, C, Core.makeBeveledBox(C, 0.068, 0.022, 0.044, 0.009, 2), M.linenOat, 3.96, FY + 0.960, -0.34, 0, 0.24, 0, false, false);
     Core.addMesh(g, C, Core.makeLathe(C, [[0.055,0],[0.055,0.22]], 12), M.linenWhite, 3.28, FY + 0.985, -0.36, 0, 0, Math.PI * 0.5, false, true);
     Core.addMesh(g, C, Core.makeLathe(C, [[0.055,0],[0.055,0.22]], 12), M.linenWhite, 3.28, FY + 0.985, -0.24, 0, 0, Math.PI * 0.5, false, true);
     Core.addMesh(g, C, Core.makeLathe(C, [[0.055,0],[0.055,0.22]], 12), M.linenWhite, 3.28, FY + 1.075, -0.30, 0, 0, Math.PI * 0.5, false, true);
-    // Tub edge spa greenery
+    // Tub walnut caddy with lit amber candle + bath bottle + folded washcloth
     Core.addMesh(g, C, Core.makeBeveledBox(C, 0.24, 0.025, 0.86, 0.008, 2), M.walnut, 3.9, FY + 0.60, -4.65, 0, 0, 0, false, true);
-    Core.addMesh(g, C, Core.makeLathe(C, [[0.042,0],[0.046,0.08]], 12), M.linenWhite, 3.9, FY + 0.615, -4.65, 0, 0, 0, false, false);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.036,0],[0.038,0.07]], 12), M.amberGlass, 3.9, FY + 0.615, -4.52, 0, 0, 0, false, false);
+    Core.addMesh(g, C, Core.makeLathe(C, [[0.026,0],[0.028,0.12],[0.012,0.15]], 12), M.ceramicSage, 3.9, FY + 0.615, -4.78, 0, 0, 0, false, false);
+
+    // Interior Spine & Bedroom/Bath Partition Corner AO Strips (floor & ceiling crevices!)
+    Core.addCornerAO(g, C, M, 0.475, FY + 0.22, 0.0, 11.4, 0.44, Math.PI * 0.5, false);
+    Core.addCornerAO(g, C, M, 0.325, FY + 0.22, 0.0, 11.4, 0.44, -Math.PI * 0.5, false);
+    Core.addCornerAO(g, C, M, 4.14, FY + 0.22, 0.175, 7.3, 0.44, 0, false);
+    Core.addCornerAO(g, C, M, 4.14, FY + 0.22, 0.025, 7.3, 0.44, Math.PI, false);
+    Core.addCornerAO(g, C, M, 0.475, CY - 0.20, 0.0, 11.4, 0.40, Math.PI * 0.5, true);
+    Core.addCornerAO(g, C, M, 0.325, CY - 0.20, 0.0, 11.4, 0.40, -Math.PI * 0.5, true);
+    Core.addCornerAO(g, C, M, 4.14, CY - 0.20, 0.175, 7.3, 0.40, 0, true);
+    Core.addCornerAO(g, C, M, 4.14, CY - 0.20, 0.025, 7.3, 0.40, Math.PI, true);
 
     // Recessed Ceiling Can Lights across all rooms
     [[-5.2,3.8],[-2.2,3.8],[-5.2,1.2],[-2.2,1.2],[-5.8,-4.2],[-2.2,-4.2],[2.6,-3.2],[5.8,-2.8]].forEach(function (c) {
@@ -682,21 +835,23 @@
       lg.add(l);
       return l;
     }
-    // Warm 2700K interior fixtures balanced against cool sky daylight window fills (zero extra shadow passes!)
-    addPT(0xffc278, 7.6, 12.0, 1.9, -3.4, 2.65, 2.8); // Living room warm fixture fill
-    state.fireLight = addPT(0xff7e2e, 7.4, 7.5, 2.0, -6.5, 1.35, 2.6); // Fireplace flickering glow
-    addPT(0xffd8a4, 8.8, 12.0, 1.9, -4.2, 2.45, -3.0); // Kitchen island pendants
-    addPT(0xffe0b2, 4.4, 7.5, 2.0, -4.6, 1.75, -5.0); // Under-cabinet warm task glow
-    addPT(0xffbc72, 6.6, 10.5, 1.95, 4.3, 2.55, 2.2); // Master bedroom cozy amber
-    addPT(0xffe6cc, 5.8, 9.0, 1.95, 4.15, 2.38, -2.0); // Bathroom spa vanity
-    addPT(0xffdfb6, 3.8, 6.0, 2.0, 4.15, 2.12, -0.25); // Backlit mirror halo bounce
-    addPT(0xffc476, 8.5, 9.5, 1.9, -0.35, 2.45, 7.6); // Front porch welcoming lantern
-    addPT(0xffbe6b, 9.5, 12.0, 1.85, -3.4, 2.85, -8.2); // Backyard pergola warm Edison glow
+    // Tuned natural architectural falloff (higher decay, warmer local pools, directional window fills so corners keep depth!)
+    addPT(0xffc074, 6.2, 10.5, 2.15, -3.4, 2.65, 2.8); // Living room warm fixture fill
+    state.fireLight = addPT(0xff7e2e, 8.2, 7.0, 2.15, -6.5, 1.35, 2.6); // Fireplace flickering glow
+    addPT(0xffd6a0, 7.4, 10.5, 2.15, -4.2, 2.42, -3.0); // Kitchen island pendants
+    addPT(0xffe0b2, 4.0, 6.5, 2.25, -4.6, 1.72, -5.0); // Under-cabinet warm task glow
+    addPT(0xffba6e, 5.4, 9.2, 2.20, 4.3, 2.52, 2.2); // Master bedroom cozy amber
+    addPT(0xffc27c, 2.4, 4.2, 2.35, 2.75, 1.38, 0.72); // Left bedside lamp warm pool
+    addPT(0xffc27c, 2.4, 4.2, 2.35, 5.85, 1.38, 0.72); // Right bedside lamp warm pool
+    addPT(0xffe4c6, 6.0, 9.2, 2.10, 4.15, 2.45, -2.1); // Bathroom spa ceiling light
+    addPT(0xffddb0, 3.8, 5.5, 2.20, 4.15, 2.12, -0.26); // Backlit mirror halo bounce
+    addPT(0xffc476, 8.5, 9.5, 1.95, -0.35, 2.45, 7.6); // Front porch welcoming lantern
+    addPT(0xffbe6b, 9.5, 12.0, 1.90, -3.4, 2.85, -8.2); // Backyard pergola warm Edison glow
     // Cool sky daylight window bounce fills for authentic warm/cool architectural contrast
-    addPT(0x9bc4f0, 3.4, 8.5, 1.95, -4.2, 2.15, 5.1); // Living front window daylight
-    addPT(0x9bc4f0, 3.2, 8.0, 1.95, -3.8, 2.05, -5.1); // Kitchen rear sink daylight
-    addPT(0x9bc4f0, 3.0, 7.5, 1.95, 4.2, 2.1, 5.1); // Bedroom front window daylight
-    addPT(0x9ec4ee, 2.8, 7.0, 1.95, 4.15, 2.1, -5.0); // Bathroom rear window daylight
+    addPT(0x9bc4f0, 3.8, 7.8, 2.15, -4.2, 2.15, 5.15); // Living front window daylight
+    addPT(0x9bc4f0, 3.6, 7.2, 2.15, -3.8, 2.05, -5.15); // Kitchen rear sink daylight
+    addPT(0x9bc4f0, 3.4, 7.0, 2.15, 4.2, 2.1, 5.15); // Bedroom front window daylight
+    addPT(0x9ec4ee, 3.2, 6.5, 2.20, 4.15, 2.1, -5.05); // Bathroom rear window daylight
     return lg;
   }
 
